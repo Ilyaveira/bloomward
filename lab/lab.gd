@@ -1391,7 +1391,9 @@ var _perso: Node3D
 
 func _build_caped(pos: Vector3, yaw: float) -> void:
 	_perso = Node3D.new()
-	_perso.set_script(load("res://lab/perso_modele.gd") if perso == 1 else load("res://lab/perso_cape.gd"))
+	_perso.set_script(load("res://lab/perso_modele.gd") if perso >= 1 else load("res://lab/perso_cape.gd"))
+	if perso == 2:
+		_perso.model_path = _perso.MODEL_PACKS
 	_perso.position = pos
 	_perso.rotation.y = yaw
 	add_child(_perso)

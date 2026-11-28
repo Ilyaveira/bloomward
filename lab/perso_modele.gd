@@ -3,6 +3,7 @@ extends "res://lab/perso_cape.gd"
 ## La marche est la même que celle du personnage fait par code, appliquée aux os.
 
 const MODEL := "res://assets/models/mpfb/perso_mpfb.glb"
+const MODEL_PACKS := "res://assets/models/mpfb/perso_mpfb_packs.glb"
 const SIZE := 1.06
 const GAP := 2.3
 
@@ -11,12 +12,13 @@ var _order: PackedInt32Array
 var _aim := {}       # os -> direction voulue (repère du modèle)
 var _turn := {}      # os -> rotation ajoutée (repère du modèle)
 var _child := {}     # os -> os enfant qui donne sa direction
+var model_path := MODEL   # MODEL_PACKS : habits et cheveux des packs MakeHuman (CC0)
 var _curl := {}      # os des doigts -> légère flexion (repère de l'os)
 
 func setup(solid_fn: Callable, cloth: Color) -> void:
 	_solid = solid_fn
 	_body = _node(self, Vector3.ZERO)
-	var scene: Node3D = (load(MODEL) as PackedScene).instantiate()
+	var scene: Node3D = (load(model_path) as PackedScene).instantiate()
 	scene.scale = Vector3.ONE * SIZE
 	_body.add_child(scene)
 	_sk = scene.find_children("*", "Skeleton3D", true, false)[0]
@@ -29,6 +31,9 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 		"bottes": leather, "chemise": linen.darkened(0.06), "pantalon": Color(0.22, 0.25, 0.33),
 		"tunique": linen, "cheveux": hair, "ceinture": leather.darkened(0.12), "iris": Color(0.20, 0.14, 0.12), "oeil": Color(0.93, 0.92, 0.90), "lisere": cloth.darkened(0.08),
 	}
+	if model_path == MODEL_PACKS:
+		colors["chemise"] = Color(0.37, 0.43, 0.53)
+		colors["oeil"] = Color(0.84, 0.82, 0.80)
 	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			var mname: String = mi.mesh.surface_get_material(i).resource_name

@@ -20,3 +20,17 @@ Tous les modèles du dossier `assets/models/quaternius/` sont de **Quaternius** 
 - Le code de MPFB est sous GPL-3.0-or-later : il sert d'outil de fabrication et n'est ni copié dans ce dépôt ni livré avec le jeu.
 - Vêtements, cheveux et sourcils fabriqués par `tools/perso/build_mpfb.py` à partir des volumes d'aide du maillage de base ; aucun élément des packs téléchargeables de MakeHuman n'est utilisé.
 - Statut : essai dans le laboratoire de style (`--lab 3 --lab-perso 1`). Le jeu ne l'utilise pas.
+
+## Personnage modelé habillé avec les packs MakeHuman (`mpfb/perso_mpfb_packs.glb`)
+
+Même corps que ci-dessus, avec des habits et des cheveux tirés des packs d'éléments de la communauté MakeHuman (https://static.makehumancommunity.org/assets/assetpacks.html). Seuls des éléments indiqués **CC0** sur la page de leur pack sont utilisés ; leurs textures ne sont pas reprises (aplats de couleur maison).
+
+| Élément | Auteur | Pack | Licence indiquée |
+|---|---|---|---|
+| `rehmanpolanski_viking_tunic` (tunique et ceinture) | RehmanPolanski | suits02 (https://static.makehumancommunity.org/assets/assetpacks/suits02.html) | CC0 |
+| `rehmanpolanski_viking_pants` (pantalon) | RehmanPolanski | suits02 | CC0 |
+| `rehmanpolanski_viking_boots` (bottes) | RehmanPolanski | suits02 | CC0 |
+| `culturalibre_hair_05` (cheveux) | culturalibre | hair01 (https://static.makehumancommunity.org/assets/assetpacks/hair01.html) | CC0 |
+
+- Modifications faites par `tools/perso/build_mpfb.py` (avec `MH_PACKS`) : ajustement au corps par MPFB, jupe de la tunique légèrement évasée et rattachée aux cuisses, pantalon resserré sous la tunique.
+- Statut : essai dans le laboratoire de style (`--lab 3 --lab-perso 2`). Le jeu ne l'utilise pas.

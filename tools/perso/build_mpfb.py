@@ -4,11 +4,16 @@ et des sourcils, puis l'exporte en GLB avec son squelette « game_engine ».
 
 Usage (Blender en module Python `bpy`, MPFB 2.0.18 cloné depuis github.com/makehumancommunity/mpfb2) :
     MPFB_SRC=/chemin/vers/mpfb2/src/mpfb python -I tools/perso/build_mpfb.py -- assets/models/mpfb/perso_mpfb.glb
+
+Avec MH_PACKS=/dossier/des/packs (packs CC0 « suits02 » et « hair01 » de MakeHuman, décompressés chacun dans
+<pack>/x/), les habits et les cheveux viennent de ces packs au lieu d'être fabriqués :
+tunique, pantalon et bottes de RehmanPolanski, cheveux de culturalibre (tous CC0).
 """
 import bpy, bmesh, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
 out = sys.argv[sys.argv.index("--") + 1]
+PACKS = os.environ.get("MH_PACKS")
 bpy.ops.wm.read_factory_settings(use_empty=True)
 common.boot()
 HumanService = common.dyn("mpfb.services.humanservice", "HumanService")
@@ -36,6 +41,18 @@ bpy.context.view_layer.objects.active = bm
 bm.select_set(True)
 if bm.data.shape_keys:
     bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
+
+worn = {}
+if PACKS:
+    for key, rel, kind in [("tunique", "suits02/x/clothes/rehmanpolanski_viking_tunic/rehmanpolanski_viking_tunic.mhclo", "Clothes"),
+                           ("pantalon", "suits02/x/clothes/rehmanpolanski_viking_pants/rehmanpolanski_viking_pants.mhclo", "Clothes"),
+                           ("bottes", "suits02/x/clothes/rehmanpolanski_viking_boots/rehmanpolanski_viking_boots.mhclo", "Clothes"),
+                           ("cheveux", "hair01/x/hair/culturalibre_hair_05/culturalibre_hair_05.mhclo", "Hair")]:
+        worn[key] = HumanService.add_mhclo_asset(os.path.join(PACKS, rel), bm, asset_type=kind, subdiv_levels=0, material_type="NONE")
+        print("WORN", key, worn[key].name, len(worn[key].data.vertices), [m.type for m in worn[key].modifiers], worn[key].parent.name if worn[key].parent else None)
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = bm
+    bm.select_set(True)
 
 bone_names = {b.name for b in arm.data.bones}
 gname = {g.index: g.name for g in bm.vertex_groups}
@@ -74,12 +91,16 @@ def w(v, name):
     return v[dl].get(gi[name], 0.0)
 def bw(v, pred):
     return sum(wt for g, wt in v[dl].items() if gname[g] in bone_names and pred(gname[g]))
+delete_groups = [g.name for g in bm.vertex_groups if g.name.startswith("Delete.")]
+print("DELETE GROUPS", delete_groups)
 keep_faces = {}
 for f in b.faces:
     c = f.calc_center_median()
     vs = f.verts
     part = None
-    if all(w(v, "helper-tights") > 0.5 for v in vs):
+    if PACKS and (all(w(v, "helper-tights") > 0.5 for v in vs) or all(w(v, "helper-skirt") > 0.5 for v in vs)):
+        part = None
+    elif all(w(v, "helper-tights") > 0.5 for v in vs):
         part = "chemise" if c.z > 1.0 else ("ceinture" if c.z > 0.955 else ("pantalon" if c.z > 0.34 else "bottes"))
     elif all(w(v, "helper-skirt") > 0.5 for v in vs):
         part = ("tunique" if c.z > 0.815 else "lisere") if c.z > 0.775 else None
@@ -92,7 +113,8 @@ for f in b.faces:
         part = "iris" if front < IRIS else "oeil"
     elif all(w(v, "body") > 0.5 for v in vs):
         hand = sum(bw(v, is_hand) for v in vs) / len(vs)
-        if c.z > 1.365 or hand > 0.3:
+        hidden = PACKS and any(w(v, g) > 0.5 for v in vs for g in delete_groups)
+        if (c.z > (1.30 if PACKS else 1.365) or hand > 0.3) and not hidden:
             part = "levres" if all(w(v, "lips") > 0.5 for v in vs) else "peau"
     if part is None:
         keep_faces[f] = False
@@ -103,7 +125,7 @@ for f in b.faces:
 bmesh.ops.delete(b, geom=[f for f, k in keep_faces.items() if not k], context='FACES')
 # les bottes sont un peu plus épaisses que la jambe
 b.normal_update()
-boots = mats and list(me.materials).index(mats["bottes"])
+boots = list(me.materials).index(mats["bottes"]) if "bottes" in mats else -1
 bv = set()
 for f in b.faces:
     if f.material_index == boots:
@@ -112,8 +134,8 @@ for v in bv:
     v.co += v.normal * 0.007
 tv = set()
 cv = set()
-loose = [list(me.materials).index(mats[n]) for n in ("tunique", "lisere")]
-shirt = list(me.materials).index(mats["chemise"])
+loose = [list(me.materials).index(mats[n]) for n in ("tunique", "lisere") if n in mats]
+shirt = list(me.materials).index(mats["chemise"]) if "chemise" in mats else -1
 for f in b.faces:
     if f.material_index in loose:
         tv.update(f.verts)
@@ -172,63 +194,64 @@ for s_ in (-1, 1):
         f.normal_update()
         if f.normal.y > 0:
             f.normal_flip()
-# cheveux : la peau du crâne est dupliquée derrière une ligne de cheveux, gonflée, lissée, avec frange et chignon
-hair_i = mat("cheveux")
-def hairline(u):
-    return eye_z + 0.066 - 0.070 * sstep(0.20, 0.40, u) - 0.085 * sstep(0.52, 0.70, u)
-def uu(co):
-    return (co.y - y_f) / (y_b - y_f)
-src = [f for f in b.faces if f.material_index == skin_i and f.calc_center_median().z > eye_z - 0.10
-       and abs(f.calc_center_median().x) < 0.12
-       and not any(w(v, "ears") > 0.5 for v in f.verts)
-       and f.calc_center_median().z > hairline(uu(f.calc_center_median()))]
-dup = bmesh.ops.duplicate(b, geom=src)
-hv = [e for e in dup["geom"] if isinstance(e, bmesh.types.BMVert)]
-hf = [e for e in dup["geom"] if isinstance(e, bmesh.types.BMFace)]
-he = [e for e in dup["geom"] if isinstance(e, bmesh.types.BMEdge)]
-b.normal_update()
-hfs = set(hf)
-edge_v = set()
-for e in he:
-    if sum(1 for f in e.link_faces if f in hfs) < 2:
-        edge_v.update(e.verts)
-ring2 = set()
-hvs = set(hv)
-for v in edge_v:
-    for e in v.link_edges:
-        o = e.other_vert(v)
-        if o not in edge_v and o in hvs:
-            ring2.add(o)
-for v in hv:
-    k = sstep(eye_z, z_top, v.co.z)
-    back = sstep(0.45, 0.9, uu(v.co))
-    full = 0.017 + 0.010 * k + 0.012 * back
-    amt = 0.006 if v in edge_v else (full * 0.6 if v in ring2 else full)
-    v.co += v.normal * amt
-inner = [v for v in hv if v not in edge_v]
-for _ in range(3):
-    bmesh.ops.smooth_vert(b, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-for v in edge_v:
-    u = uu(v.co)
-    if u < 0.22:      # frange, en mèches
-        v.co.z -= 0.014 + 0.007 * math.sin(v.co.x * 95.0 + 0.8)
-        v.co.y -= 0.004
-    elif u > 0.62:    # nuque
-        v.co.z -= 0.018
-        v.co.y += 0.006
-for f in hf:
-    f.material_index = hair_i
-    f.smooth = True
-top = z_top; low = eye_z - 0.03
-bun = bmesh.ops.create_uvsphere(b, u_segments=16, v_segments=10, radius=0.050)
-for v in bun["verts"]:
-    v.co.x *= 1.05
-    v.co.y = v.co.y * 0.85 + y_b + 0.030
-    v.co.z += eye_z + 0.022
-    v[dl][head_gi] = 1.0
-    for f in v.link_faces:
+if not PACKS:
+    # cheveux : la peau du crâne est dupliquée derrière une ligne de cheveux, gonflée, lissée, avec frange et chignon
+    hair_i = mat("cheveux")
+    def hairline(u):
+        return eye_z + 0.066 - 0.070 * sstep(0.20, 0.40, u) - 0.085 * sstep(0.52, 0.70, u)
+    def uu(co):
+        return (co.y - y_f) / (y_b - y_f)
+    src = [f for f in b.faces if f.material_index == skin_i and f.calc_center_median().z > eye_z - 0.10
+           and abs(f.calc_center_median().x) < 0.12
+           and not any(w(v, "ears") > 0.5 for v in f.verts)
+           and f.calc_center_median().z > hairline(uu(f.calc_center_median()))]
+    dup = bmesh.ops.duplicate(b, geom=src)
+    hv = [e for e in dup["geom"] if isinstance(e, bmesh.types.BMVert)]
+    hf = [e for e in dup["geom"] if isinstance(e, bmesh.types.BMFace)]
+    he = [e for e in dup["geom"] if isinstance(e, bmesh.types.BMEdge)]
+    b.normal_update()
+    hfs = set(hf)
+    edge_v = set()
+    for e in he:
+        if sum(1 for f in e.link_faces if f in hfs) < 2:
+            edge_v.update(e.verts)
+    ring2 = set()
+    hvs = set(hv)
+    for v in edge_v:
+        for e in v.link_edges:
+            o = e.other_vert(v)
+            if o not in edge_v and o in hvs:
+                ring2.add(o)
+    for v in hv:
+        k = sstep(eye_z, z_top, v.co.z)
+        back = sstep(0.45, 0.9, uu(v.co))
+        full = 0.017 + 0.010 * k + 0.012 * back
+        amt = 0.006 if v in edge_v else (full * 0.6 if v in ring2 else full)
+        v.co += v.normal * amt
+    inner = [v for v in hv if v not in edge_v]
+    for _ in range(3):
+        bmesh.ops.smooth_vert(b, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    for v in edge_v:
+        u = uu(v.co)
+        if u < 0.22:      # frange, en mèches
+            v.co.z -= 0.014 + 0.007 * math.sin(v.co.x * 95.0 + 0.8)
+            v.co.y -= 0.004
+        elif u > 0.62:    # nuque
+            v.co.z -= 0.018
+            v.co.y += 0.006
+    for f in hf:
         f.material_index = hair_i
         f.smooth = True
+    top = z_top; low = eye_z - 0.03
+    bun = bmesh.ops.create_uvsphere(b, u_segments=16, v_segments=10, radius=0.050)
+    for v in bun["verts"]:
+        v.co.x *= 1.05
+        v.co.y = v.co.y * 0.85 + y_b + 0.030
+        v.co.z += eye_z + 0.022
+        v[dl][head_gi] = 1.0
+        for f in v.link_faces:
+            f.material_index = hair_i
+            f.smooth = True
 b.to_mesh(me)
 b.free()
 # ne garder que les groupes de sommets des os
@@ -236,6 +259,73 @@ for g in list(bm.vertex_groups):
     if g.name not in bone_names:
         bm.vertex_groups.remove(g)
 bm.name = "Perso"
+def flat_materials(obj, classify):
+    """Remplace la matière texturée d'un habit par des aplats nommés, choisis face par face."""
+    m = obj.data
+    m.materials.clear()
+    names = []
+    bb = bmesh.new(); bb.from_mesh(m)
+    uvl = bb.loops.layers.uv.active
+    for f in bb.faces:
+        u = sum(l[uvl].uv.x for l in f.loops) / len(f.loops) if uvl else 0.0
+        v = sum(l[uvl].uv.y for l in f.loops) / len(f.loops) if uvl else 0.0
+        n = classify(u, 1.0 - v, f.calc_center_median())
+        if n not in names:
+            names.append(n)
+        f.material_index = names.index(n)
+        f.smooth = True
+    bb.to_mesh(m); bb.free()
+    for n in names:
+        m.materials.append(bpy.data.materials.get(n) or bpy.data.materials.new(n))
+    for g in list(obj.vertex_groups):
+        if g.name not in bone_names:
+            obj.vertex_groups.remove(g)
+    print("FLAT", obj.name, names)
+def tunic_zone(x, y, c):
+    # repères lus sur la texture d'origine : ceinture en bande à droite et rectangle en bas à droite,
+    # sous-manches dans les deux carrés du bas ; le reste (corps, mancherons, jupe) est d'une seule teinte
+    if y > 0.72:
+        return "chemise" if x < 0.55 else "ceinture"
+    if x > 0.86:
+        return "ceinture"
+    return "tunique"
+if PACKS:
+    flat_materials(worn["tunique"], tunic_zone)
+    # la jupe s'évase un peu vers l'ourlet (ceinture et lanière comprises) et le pantalon se resserre
+    # dessous, pour que les cuisses ne traversent pas la tunique à la marche
+    def push(obj, amount):
+        mb = bmesh.new(); mb.from_mesh(obj.data)
+        for v in mb.verts:
+            a = amount(v.co)
+            if a:
+                r = v.co.copy(); r.z = 0.0
+                r.x -= 0.097 if v.co.x > 0 else -0.097   # axe de chaque cuisse
+                if obj is worn["tunique"]:
+                    r = v.co.copy(); r.z = 0.0            # axe du corps
+                if r.length > 0.005:
+                    v.co += r.normalized() * a
+        mb.to_mesh(obj.data); mb.free()
+    push(worn["tunique"], lambda co: 0.028 * min(1.0, max(0.0, (0.93 - co.z) / 0.22)))
+    push(worn["pantalon"], lambda co: -0.016 * min(1.0, max(0.0, (co.z - 0.60) / 0.08)) if co.z < 0.97 else 0.0)
+    # sous la ceinture, la jupe suit surtout la cuisse de son côté (les deux au milieu)
+    tun = worn["tunique"]
+    vg = {n: (tun.vertex_groups.get(n) or tun.vertex_groups.new(name=n)) for n in ("pelvis", "thigh_l", "thigh_r")}
+    for v in tun.data.vertices:
+        z = v.co.z
+        if z < 0.95:
+            t = min(1.0, (0.95 - z) / 0.15)
+            k = 0.9 * t * t * (3 - 2 * t)
+            left = 0.5 + 0.5 * max(-1.0, min(1.0, v.co.x / 0.04))
+            for g in tun.vertex_groups:
+                g.remove([v.index])
+            vg["pelvis"].add([v.index], 1.0 - k, 'REPLACE')
+            if k * left > 0.001:
+                vg["thigh_l"].add([v.index], k * left, 'REPLACE')
+            if k * (1.0 - left) > 0.001:
+                vg["thigh_r"].add([v.index], k * (1.0 - left), 'REPLACE')
+    flat_materials(worn["pantalon"], lambda x, y, c: "pantalon")
+    flat_materials(worn["bottes"], lambda x, y, c: "bottes")
+    flat_materials(worn["cheveux"], lambda x, y, c: "cheveux")
 for bn in ["spine_03","neck_01","head","clavicle_l","upperarm_l","lowerarm_l","hand_l","thigh_l","calf_l","foot_l"]:
     bb = arm.data.bones[bn]; h = arm.matrix_world @ bb.head_local
     print("BONE %-12s (%.3f %.3f %.3f)" % (bn, h.x, h.y, h.z))
@@ -246,6 +336,8 @@ print("ZMAX", max(v.co.z for v in me.vertices), "ZMIN", min(v.co.z for v in me.v
 print("PARTS", [m.name for m in me.materials], len(me.vertices), len(me.polygons))
 bpy.ops.object.select_all(action='DESELECT')
 bm.select_set(True); arm.select_set(True)
+for o in worn.values():
+    o.select_set(True)
 bpy.context.view_layer.objects.active = arm
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', use_selection=True, export_animations=False, export_skins=True, export_yup=True)
 print("WROTE", out)
