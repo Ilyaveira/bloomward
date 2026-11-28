@@ -1,0 +1,233 @@
+"""Génère le personnage modelé de Bloomward avec MPFB (MakeHuman pour Blender, éléments de base CC0),
+l'habille à partir des volumes d'aide du maillage de base (collant, jupe, yeux), lui fait des cheveux
+et des sourcils, puis l'exporte en GLB avec son squelette « game_engine ».
+
+Usage (Blender en module Python `bpy`, MPFB 2.0.18 cloné depuis github.com/makehumancommunity/mpfb2) :
+    MPFB_SRC=/chemin/vers/mpfb2/src/mpfb python -I tools/perso/build_mpfb.py -- assets/models/mpfb/perso_mpfb.glb
+"""
+import bpy, bmesh, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import common
+out = sys.argv[sys.argv.index("--") + 1]
+bpy.ops.wm.read_factory_settings(use_empty=True)
+common.boot()
+HumanService = common.dyn("mpfb.services.humanservice", "HumanService")
+macro = {"gender": 0.30, "age": 0.5, "muscle": 0.5, "weight": 0.42, "proportions": 0.8, "height": 0.5,
+         "cupsize": 0.22, "firmness": 0.6, "race": {"asian": 0.33, "caucasian": 0.34, "african": 0.33}}
+bm = HumanService.create_human(macro_detail_dict=macro)
+TargetService = common.dyn("mpfb.services.targetservice", "TargetService")
+FACE = {"l-eye-scale-incr": 0.9, "r-eye-scale-incr": 0.9, "l-eye-bag-decr": 1.0, "r-eye-bag-decr": 1.0,
+        "head-age-decr": 0.45, "head-oval": 0.35, "mouth-angles-up": 0.8, "mouth-scale-horiz-decr": 0.25,
+        "mouth-upperlip-volume-decr": 0.5, "mouth-lowerlip-volume-decr": 0.5, "nose-volume-decr": 0.5,
+        "nose-scale-horiz-decr": 0.35, "nose-point-up": 0.3, "l-cheek-volume-incr": 0.25, "r-cheek-volume-incr": 0.25,
+        "chin-prominent-decr": 0.2,
+        "l-eye-height1-incr": 0.2, "r-eye-height1-incr": 0.2, "l-eye-height2-incr": 0.32, "r-eye-height2-incr": 0.32,
+        "l-eye-height3-incr": 0.2, "r-eye-height3-incr": 0.2}
+for tname, tw in FACE.items():
+    tp = TargetService.target_full_path(tname)
+    print("TARGET", tname, tp)
+    TargetService.load_target(bm, tp, weight=tw, name=tname)
+HumanService.add_builtin_rig(bm, "game_engine")
+arm = bm.parent
+for m in list(bm.modifiers):
+    if m.type == 'MASK':
+        bm.modifiers.remove(m)
+bpy.context.view_layer.objects.active = bm
+bm.select_set(True)
+if bm.data.shape_keys:
+    bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
+
+bone_names = {b.name for b in arm.data.bones}
+gname = {g.index: g.name for g in bm.vertex_groups}
+me = bm.data
+def in_group(v, name, thr=0.5):
+    gi = bm.vertex_groups[name].index
+    return any(g.group == gi and g.weight > thr for g in v.groups)
+def bone_weight(v, pred):
+    return sum(g.weight for g in v.groups if gname[g.group] in bone_names and pred(gname[g.group]))
+is_hand = lambda n: n.startswith(("hand_", "thumb_", "index_", "middle_", "ring_", "pinky_"))
+
+mats = {}
+def mat(name):
+    if name not in mats:
+        mats[name] = bpy.data.materials.new(name)
+        me.materials.append(mats[name])
+    return list(me.materials).index(mats[name])
+
+eye_z = sum(v.co.z for v in me.vertices if in_group(v, "helper-l-eye")) / max(1, sum(1 for v in me.vertices if in_group(v, "helper-l-eye")))
+eye_front = {}
+for side in ["l", "r"]:
+    vs = [v for v in me.vertices if in_group(v, "helper-%s-eye" % side)]
+    ymin = min(v.co.y for v in vs); ymax = max(v.co.y for v in vs)
+    cx = sum(v.co.x for v in vs) / len(vs); cz = sum(v.co.z for v in vs) / len(vs)
+    eye_front[side] = (ymin, ymax, cx, cz)
+print("EYE", eye_z, eye_front)
+
+IRIS = 0.115
+b = bmesh.new()
+b.from_mesh(me)
+b.verts.ensure_lookup_table()
+dl = b.verts.layers.deform.verify()
+gi = {g.name: g.index for g in bm.vertex_groups}
+def w(v, name):
+    return v[dl].get(gi[name], 0.0)
+def bw(v, pred):
+    return sum(wt for g, wt in v[dl].items() if gname[g] in bone_names and pred(gname[g]))
+keep_faces = {}
+for f in b.faces:
+    c = f.calc_center_median()
+    vs = f.verts
+    part = None
+    if all(w(v, "helper-tights") > 0.5 for v in vs):
+        part = "chemise" if c.z > 1.0 else ("ceinture" if c.z > 0.955 else ("pantalon" if c.z > 0.34 else "bottes"))
+    elif all(w(v, "helper-skirt") > 0.5 for v in vs):
+        part = "tunique" if c.z > 0.775 else None
+    elif all(w(v, "helper-hair") > 0.5 for v in vs):
+        part = None
+    elif all(w(v, "helper-l-eye") > 0.5 for v in vs) or all(w(v, "helper-r-eye") > 0.5 for v in vs):
+        side = "l" if c.x > 0 else "r"
+        ymin, ymax, cx, cz = eye_front[side]
+        front = max((v.co.y - ymin) / (ymax - ymin) for v in vs)
+        part = "iris" if front < IRIS else "oeil"
+    elif all(w(v, "body") > 0.5 for v in vs):
+        hand = sum(bw(v, is_hand) for v in vs) / len(vs)
+        if c.z > 1.365 or hand > 0.3:
+            part = "levres" if all(w(v, "lips") > 0.5 for v in vs) else "peau"
+    if part is None:
+        keep_faces[f] = False
+    else:
+        keep_faces[f] = True
+        f.material_index = mat(part)
+        f.smooth = True
+bmesh.ops.delete(b, geom=[f for f, k in keep_faces.items() if not k], context='FACES')
+# les bottes sont un peu plus épaisses que la jambe
+b.normal_update()
+boots = mats and list(me.materials).index(mats["bottes"])
+bv = set()
+for f in b.faces:
+    if f.material_index == boots:
+        bv.update(f.verts)
+for v in bv:
+    v.co += v.normal * 0.007
+tv = set()
+for f in b.faces:
+    if f.material_index == list(me.materials).index(mats["tunique"]):
+        tv.update(f.verts)
+for v in tv:
+    v.co += v.normal * (0.008 + 0.010 * max(0.0, min(1.0, (0.95 - v.co.z) / 0.17)))
+# mesures de la tête
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+import math
+skin_i = list(me.materials).index(mats["peau"])
+head_gi = gi["head"]
+headv = [v for v in b.verts if v.co.z > eye_z - 0.09 and abs(v.co.x) < 0.12 and any(f.material_index == skin_i for f in v.link_faces)]
+y_f = min(v.co.y for v in headv if eye_z + 0.02 < v.co.z < eye_z + 0.05)
+y_b = max(v.co.y for v in headv)
+z_top = max(v.co.z for v in headv)
+print("HEAD eye_z %.3f front %.3f back %.3f top %.3f" % (eye_z, y_f, y_b, z_top))
+def sstep(a, c, x):
+    t = max(0.0, min(1.0, (x - a) / (c - a)))
+    return t * t * (3 - 2 * t)
+# sourcils : deux rubans lisses posés sur la peau
+bvh = BVHTree.FromBMesh(b)
+brow_i = mat("sourcils")
+def on_skin(x, z):
+    hit = bvh.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)))
+    return hit[0] + Vector((0, -0.0014, 0))
+for s_ in (-1, 1):
+    N = 10
+    tops = []; bots = []
+    for k in range(N + 1):
+        t = k / N
+        x = s_ * (0.012 + 0.043 * t)
+        zc = eye_z + 0.0255 + 0.0065 * math.sin(math.pi * min(1.0, t * 1.15) * 0.75) - 0.006 * t * t
+        h = 0.0038 * (1.0 - 0.72 * t) + 0.0006
+        tops.append(b.verts.new(on_skin(x, zc + h)))
+        bots.append(b.verts.new(on_skin(x, zc - h)))
+    for v in tops + bots:
+        v[dl][head_gi] = 1.0
+    for k in range(N):
+        f = b.faces.new((tops[k], tops[k + 1], bots[k + 1], bots[k]))
+        f.material_index = brow_i
+        f.smooth = True
+        f.normal_update()
+        if f.normal.y > 0:
+            f.normal_flip()
+# cheveux : la peau du crâne est dupliquée derrière une ligne de cheveux, gonflée, lissée, avec frange et chignon
+hair_i = mat("cheveux")
+def hairline(u):
+    return eye_z + 0.066 - 0.070 * sstep(0.20, 0.40, u) - 0.085 * sstep(0.52, 0.70, u)
+def uu(co):
+    return (co.y - y_f) / (y_b - y_f)
+src = [f for f in b.faces if f.material_index == skin_i and f.calc_center_median().z > eye_z - 0.10
+       and abs(f.calc_center_median().x) < 0.12
+       and not any(w(v, "ears") > 0.5 for v in f.verts)
+       and f.calc_center_median().z > hairline(uu(f.calc_center_median()))]
+dup = bmesh.ops.duplicate(b, geom=src)
+hv = [e for e in dup["geom"] if isinstance(e, bmesh.types.BMVert)]
+hf = [e for e in dup["geom"] if isinstance(e, bmesh.types.BMFace)]
+he = [e for e in dup["geom"] if isinstance(e, bmesh.types.BMEdge)]
+b.normal_update()
+hfs = set(hf)
+edge_v = set()
+for e in he:
+    if sum(1 for f in e.link_faces if f in hfs) < 2:
+        edge_v.update(e.verts)
+ring2 = set()
+hvs = set(hv)
+for v in edge_v:
+    for e in v.link_edges:
+        o = e.other_vert(v)
+        if o not in edge_v and o in hvs:
+            ring2.add(o)
+for v in hv:
+    k = sstep(eye_z, z_top, v.co.z)
+    back = sstep(0.45, 0.9, uu(v.co))
+    full = 0.017 + 0.010 * k + 0.012 * back
+    amt = 0.006 if v in edge_v else (full * 0.6 if v in ring2 else full)
+    v.co += v.normal * amt
+inner = [v for v in hv if v not in edge_v]
+for _ in range(3):
+    bmesh.ops.smooth_vert(b, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+for v in edge_v:
+    u = uu(v.co)
+    if u < 0.22:      # frange, en mèches
+        v.co.z -= 0.014 + 0.007 * math.sin(v.co.x * 95.0 + 0.8)
+        v.co.y -= 0.004
+    elif u > 0.62:    # nuque
+        v.co.z -= 0.018
+        v.co.y += 0.006
+for f in hf:
+    f.material_index = hair_i
+    f.smooth = True
+top = z_top; low = eye_z - 0.03
+bun = bmesh.ops.create_uvsphere(b, u_segments=16, v_segments=10, radius=0.050)
+for v in bun["verts"]:
+    v.co.x *= 1.05
+    v.co.y = v.co.y * 0.85 + y_b + 0.030
+    v.co.z += eye_z + 0.022
+    v[dl][head_gi] = 1.0
+    for f in v.link_faces:
+        f.material_index = hair_i
+        f.smooth = True
+b.to_mesh(me)
+b.free()
+# ne garder que les groupes de sommets des os
+for g in list(bm.vertex_groups):
+    if g.name not in bone_names:
+        bm.vertex_groups.remove(g)
+bm.name = "Perso"
+for bn in ["spine_03","neck_01","head","clavicle_l","upperarm_l","lowerarm_l","hand_l","thigh_l","calf_l","foot_l"]:
+    bb = arm.data.bones[bn]; h = arm.matrix_world @ bb.head_local
+    print("BONE %-12s (%.3f %.3f %.3f)" % (bn, h.x, h.y, h.z))
+for zz in [1.50, 1.46, 1.42, 1.38, 1.34, 1.30, 1.2, 1.1, 1.0, 0.9]:
+    vs = [v.co for v in me.vertices if abs(v.co.z - zz) < 0.012]
+    if vs: print("SLICE z=%.2f halfwidth %.3f depth [%.3f %.3f]" % (zz, max(abs(c.x) for c in vs), min(c.y for c in vs), max(c.y for c in vs)))
+print("ZMAX", max(v.co.z for v in me.vertices), "ZMIN", min(v.co.z for v in me.vertices))
+print("PARTS", [m.name for m in me.materials], len(me.vertices), len(me.polygons))
+bpy.ops.object.select_all(action='DESELECT')
+bm.select_set(True); arm.select_set(True)
+bpy.context.view_layer.objects.active = arm
+bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', use_selection=True, export_animations=False, export_skins=True, export_yup=True)
+print("WROTE", out)

@@ -68,6 +68,9 @@ func _ready() -> void:
 		var lp := args.find("--lab-phase")
 		if lp >= 0 and lp + 1 < args.size():
 			lab.phase = float(args[lp + 1])
+		var lk := args.find("--lab-perso")
+		if lk >= 0 and lk + 1 < args.size():
+			lab.perso = int(args[lk + 1])
 		var lt := args.find("--lab-time")
 		if lt >= 0 and lt + 1 < args.size():
 			lab.time = int(args[lt + 1])

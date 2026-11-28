@@ -20,6 +20,7 @@ var _cape_mats: Array[ShaderMaterial] = []
 var _phase := 0.0
 var _motion := 0.0
 var _clock := 0.0
+var _shoulder_drop := 0.055
 
 func setup(solid_fn: Callable, cloth: Color) -> void:
 	_solid = solid_fn
@@ -209,7 +210,7 @@ func _lathe(profile: Array, segments: int, wave: float, gap: float = 0.0, flip: 
 			# le vêtement tombe un peu plus bas dans le dos
 			var y: float = py - low * low * 0.05 * (0.5 + 0.5 * cos(a))
 			# épaules tombantes plutôt que carrées
-			y -= 0.055 * sh * pow(absf(sin(a)), 2.0) * smoothstep(0.08, 0.20, float(profile[j][0]))
+			y -= _shoulder_drop * sh * pow(absf(sin(a)), 2.0) * smoothstep(0.08, 0.20, float(profile[j][0]))
 			st.add_vertex(Vector3(sin(a) * r * (1.0 + 0.28 * sh), y, -cos(a) * r * (1.0 - 0.14 * sh)))
 	for j in rows - 1:
 		for i in segments:

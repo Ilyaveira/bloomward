@@ -1,0 +1,177 @@
+extends "res://lab/perso_cape.gd"
+## Personnage modelé : corps généré avec MPFB (MakeHuman, éléments CC0), habillé, avec squelette.
+## La marche est la même que celle du personnage fait par code, appliquée aux os.
+
+const MODEL := "res://assets/models/mpfb/perso_mpfb.glb"
+const SIZE := 1.06
+const GAP := 2.3
+
+var _sk: Skeleton3D
+var _order: PackedInt32Array
+var _aim := {}       # os -> direction voulue (repère du modèle)
+var _turn := {}      # os -> rotation ajoutée (repère du modèle)
+var _child := {}     # os -> os enfant qui donne sa direction
+var _curl := {}      # os des doigts -> légère flexion (repère de l'os)
+
+func setup(solid_fn: Callable, cloth: Color) -> void:
+	_solid = solid_fn
+	_body = _node(self, Vector3.ZERO)
+	var scene: Node3D = (load(MODEL) as PackedScene).instantiate()
+	scene.scale = Vector3.ONE * SIZE
+	_body.add_child(scene)
+	_sk = scene.find_children("*", "Skeleton3D", true, false)[0]
+	var skin := Color(0.90, 0.72, 0.58)
+	var linen := Color(0.88, 0.84, 0.74)
+	var leather := Color(0.40, 0.27, 0.19)
+	var hair := Color(0.26, 0.18, 0.14)
+	var colors := {
+		"peau": skin, "levres": skin.lerp(Color(0.78, 0.42, 0.40), 0.20), "sourcils": hair.lightened(0.08),
+		"bottes": leather, "chemise": linen.darkened(0.06), "pantalon": Color(0.22, 0.25, 0.33),
+		"tunique": linen, "cheveux": hair, "ceinture": leather.darkened(0.12), "iris": Color(0.20, 0.14, 0.12), "oeil": Color(0.93, 0.92, 0.90),
+	}
+	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var mname: String = mi.mesh.surface_get_material(i).resource_name
+			mi.set_surface_override_material(i, _mat(colors.get(mname, Color.MAGENTA)))
+		mi.extra_cull_margin = 0.5
+	# ordre des os : parents avant enfants
+	var pending: Array = range(_sk.get_bone_count())
+	var done := {}
+	while not pending.is_empty():
+		for i in pending.duplicate():
+			var p := _sk.get_bone_parent(i)
+			if p < 0 or done.has(p):
+				_order.append(i)
+				done[i] = true
+				pending.erase(i)
+	for pair in [["thigh", "calf"], ["calf", "foot"], ["upperarm", "lowerarm"], ["lowerarm", "hand"]]:
+		for sd in ["_l", "_r"]:
+			_child[_sk.find_bone(pair[0] + sd)] = _sk.find_bone(pair[1] + sd)
+	# doigts détendus : chaque phalange se replie un peu vers la paume (tournée vers le sol au repos)
+	var fingers := ["index", "middle", "ring", "pinky"]
+	for sd in ["_l", "_r"]:
+		for fi in fingers.size():
+			for k in 3:
+				var bi := _sk.find_bone("%s_0%d%s" % [fingers[fi], k + 1, sd])
+				if bi < 0:
+					continue
+				var gr := _sk.get_bone_global_rest(bi)
+				var nx := _sk.find_bone("%s_0%d%s" % [fingers[fi], k + 2, sd])
+				var dir := (_sk.get_bone_global_rest(nx).origin - gr.origin) if nx >= 0 else (gr.origin - _sk.get_bone_global_rest(_sk.get_bone_parent(bi)).origin)
+				var axis := dir.normalized().cross(Vector3.DOWN).normalized()
+				var bend: float = [0.30, 0.50, 0.35][k] * (1.0 + 0.12 * fi)
+				var gb := gr.basis.orthonormalized()
+				_curl[bi] = gb.inverse() * Basis(axis, bend) * gb
+	_sk.set_bone_pose_scale(_sk.find_bone("head"), Vector3.ONE * 1.08)
+	# la cape et ses accessoires suivent le haut du dos
+	var att := BoneAttachment3D.new()
+	att.bone_name = "spine_03"
+	_sk.add_child(att)
+	var rest := _sk.get_bone_global_rest(_sk.find_bone("spine_03"))
+	var holder := Node3D.new()
+	holder.transform = rest.affine_inverse() * Transform3D(Basis().scaled(Vector3.ONE / SIZE), Vector3.ZERO)
+	att.add_child(holder)
+	_torso = holder
+	var gold := Color(0.86, 0.68, 0.32)
+	# cape posée sur les épaules et portée dans le dos : [demi-largeur, profondeur dos, profondeur devant, hauteur]
+	var rows := [[0.075, 0.050, 0.100, 1.500], [0.135, 0.070, 0.110, 1.478], [0.200, 0.090, 0.118, 1.445],
+		[0.262, 0.105, 0.130, 1.400], [0.292, 0.115, 0.150, 1.340], [0.302, 0.122, 0.172, 1.250],
+		[0.305, 0.135, 0.178, 1.100], [0.312, 0.160, 0.180, 0.920], [0.325, 0.190, 0.190, 0.740],
+		[0.345, 0.215, 0.205, 0.580], [0.355, 0.225, 0.210, 0.520]]
+	_garment(_drape(rows, 56, 0.07, GAP), _cape_mat(cloth.darkened(0.25), cloth, 0.50, 1.45), 1.0)
+	_garment(_drape(rows, 56, 0.07, GAP, true), _cape_mat(cloth.darkened(0.45)), 0.992)
+	_garment(_drape([[0.341, 0.212, 0.203, 0.60], [0.356, 0.226, 0.211, 0.515]], 56, 0.07, GAP), _cape_mat(cloth.lightened(0.45)), 1.012)
+	_garment(_drape([[0.334, 0.203, 0.198, 0.655], [0.338, 0.208, 0.201, 0.628]], 56, 0.07, GAP), _cape_mat(gold.darkened(0.05)), 1.014)
+	_garment(_drape([[0.070, 0.046, 0.095, 1.522], [0.105, 0.060, 0.106, 1.494], [0.150, 0.076, 0.114, 1.470]], 32, 0.0, 0.0), _mat(cloth.lightened(0.32)), 1.02)
+	_part(holder, _sphere(0.13, 18), cloth.darkened(0.12), Vector3(0, 1.425, -0.105), Vector3(1.12, 0.62, 0.74))
+	_part(holder, _sphere(0.095, 14), cloth.darkened(0.30), Vector3(0, 1.448, -0.110), Vector3(1.0, 0.42, 0.66))
+	_part(holder, _sphere(0.022, 12), gold, Vector3(0, 1.488, 0.108), Vector3(1.0, 1.0, 0.45))
+	pose(0.0, 0.0)
+
+func pose(phase: float, amount: float) -> void:
+	var a := minf(amount, 1.4)
+	_aim.clear()
+	_turn.clear()
+	for s in [1, -1]:
+		var sd := "_l" if s == 1 else "_r"
+		var ph := phase + (0.0 if s == 1 else PI)
+		var fwd := sin(ph)
+		var air := pow(maxf(cos(ph), 0.0), 1.2)
+		var th := -a * (0.50 * fwd + 0.10 + 0.22 * air)
+		var sh := a * (0.12 + 1.10 * air) + a * 0.18 * maxf(-fwd, 0.0)
+		var down := Vector3(0.035 * s, -1.0, 0.0).normalized()
+		_aim[_sk.find_bone("thigh" + sd)] = Basis(Vector3.RIGHT, th) * down
+		_aim[_sk.find_bone("calf" + sd)] = Basis(Vector3.RIGHT, th + sh) * down
+		var sw := -fwd
+		var ar := -a * (0.46 * sw if sw > 0.0 else 0.20 * sw)
+		var fo := -(0.09 + a * (0.41 + 0.40 * maxf(sw, 0.0)))
+		var arm_down := Vector3(0.07 * s, -1.0, 0.02).normalized()
+		_aim[_sk.find_bone("upperarm" + sd)] = Basis(Vector3.RIGHT, ar) * arm_down
+		_aim[_sk.find_bone("lowerarm" + sd)] = Basis(Vector3.RIGHT, ar + fo) * Vector3(-0.02 * s, -1.0, 0.0).normalized()
+	_turn[_sk.find_bone("pelvis")] = Basis(Vector3.UP, 0.11 * a * sin(phase))
+	_turn[_sk.find_bone("spine_01")] = Basis(Vector3.UP, -0.20 * a * sin(phase)) * Basis(Vector3.BACK, -0.018 * a * cos(phase))
+	_turn[_sk.find_bone("head")] = Basis(Vector3.UP, 0.14 * a * sin(phase)) * Basis(Vector3.RIGHT, -0.05 * a + 0.02 * a * cos(2.0 * phase))
+	var up := pow(absf(cos(phase)), 0.8)
+	var breath := sin(_clock * 1.7) * 0.004 * (1.0 - minf(a, 1.0))
+	_body.position.y = -0.075 * a * (1.0 - up) - 0.012 * a + breath
+	_body.position.x = 0.024 * a * cos(phase)
+	_body.position.z = 0.020 * a * sin(2.0 * phase + 0.6)
+	_body.rotation.x = 0.07 * a
+	_body.rotation.z = 0.022 * a * cos(phase)
+	_apply_bones()
+	for m in _cape_mats:
+		m.set_shader_parameter("motion", a)
+		m.set_shader_parameter("stride", phase)
+
+## Recalcule les os du haut vers le bas : chaque os vise sa direction, ou reçoit sa rotation.
+func _apply_bones() -> void:
+	var g := {}
+	for i in _order:
+		var p := _sk.get_bone_parent(i)
+		var pg: Transform3D = g[p] if p >= 0 else Transform3D()
+		var t: Transform3D = pg * _sk.get_bone_rest(i)
+		if _aim.has(i):
+			var tip: Vector3 = t * _sk.get_bone_rest(_child[i]).origin
+			var cur := (tip - t.origin).normalized()
+			var want: Vector3 = _aim[i]
+			if cur.distance_to(want) > 0.0001:
+				t.basis = Basis(Quaternion(cur, want)) * t.basis
+		elif _turn.has(i):
+			t.basis = (_turn[i] as Basis) * t.basis
+		elif _curl.has(i):
+			t.basis = t.basis * (_curl[i] as Basis)
+		g[i] = t
+		_sk.set_bone_pose_rotation(i, (pg.affine_inverse() * t).basis.orthonormalized().get_rotation_quaternion())
+
+## Cape en rangées elliptiques : [demi-largeur, profondeur dos, profondeur devant, hauteur].
+## `gap` ouvre le devant de plus en plus vers le bas, `wave` fait onduler l'ourlet.
+func _drape(rows: Array, segments: int, wave: float, gap: float, flip: bool = false) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var cols := segments + 1
+	for j in rows.size():
+		var py: float = rows[j][3]
+		var low: float = clampf((1.47 - py) / 0.97, 0.0, 1.0)
+		var g: float = gap * pow(low, 0.6)
+		for i in cols:
+			var a := PI + g + (TAU - 2.0 * g) * i / segments
+			var c := -cos(a)
+			var depth: float = rows[j][2] if c > 0.0 else rows[j][1]
+			var k: float = 1.0 + wave * low * low * sin(a * 5.0 + 0.6)
+			var y: float = py - low * low * 0.05 * (0.5 + 0.5 * cos(a))
+			st.add_vertex(Vector3(sin(a) * float(rows[j][0]) * k, y, c * depth * k))
+	for j in rows.size() - 1:
+		for i in segments:
+			var a0 := j * cols + i
+			var a1 := a0 + 1
+			var b0 := a0 + cols
+			var b1 := a1 + cols
+			if flip:
+				st.add_index(a0); st.add_index(a1); st.add_index(b0)
+				st.add_index(a1); st.add_index(b1); st.add_index(b0)
+			else:
+				st.add_index(a0); st.add_index(b0); st.add_index(a1)
+				st.add_index(a1); st.add_index(b0); st.add_index(b1)
+	st.generate_normals()
+	return st.commit()

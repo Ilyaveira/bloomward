@@ -13,3 +13,10 @@ Tous les modèles du dossier `assets/models/quaternius/` sont de **Quaternius** 
 - Les sites quaternius.com et kenney.nl n'étaient pas joignables depuis l'environnement de développement. Les fichiers sources (.fbx, .blend) ont été pris dans le dépôt public https://github.com/beep2bleep/FreeAssetsByKenneyNLandQuaternius (commit `dea756b`, 2019), qui redistribue les packs gratuits de Quaternius avec leur fichier `License.txt` d'origine.
 - Conversion en `.glb` avec Blender (module Python `bpy` 5.2) : import, application des transformations, export glTF binaire avec animations. Les matériaux d'origine sont remplacés dans le jeu par l'ombrage maison (`scripts/style.gd`).
 - Les quatre personnages (`characters/*.glb`) ont été modifiés à la conversion pour ne plus paraître facettés : normales d'origine ignorées (`use_custom_normals=False`), faces lissées, une subdivision de surface (niveau 1) appliquée avant l'armature. La licence CC0 autorise ces modifications.
+
+## Personnage modelé d'essai (`mpfb/perso_mpfb.glb`)
+
+- Corps, visage, mains et squelette générés avec **MPFB 2.0.18** (MakeHuman Plugin for Blender, https://github.com/makehumancommunity/mpfb2, commit `d9648f3`), à partir de son maillage de base, de ses cibles de morphologie et de son squelette « game_engine ». Ces éléments de base sont placés sous **CC0** par la communauté MakeHuman (fichier `LICENSE.ASSETS.md` du dépôt, et https://static.makehumancommunity.org/about/license.html).
+- Le code de MPFB est sous GPL-3.0-or-later : il sert d'outil de fabrication et n'est ni copié dans ce dépôt ni livré avec le jeu.
+- Vêtements, cheveux et sourcils fabriqués par `tools/perso/build_mpfb.py` à partir des volumes d'aide du maillage de base ; aucun élément des packs téléchargeables de MakeHuman n'est utilisé.
+- Statut : essai dans le laboratoire de style (`--lab 3 --lab-perso 1`). Le jeu ne l'utilise pas.

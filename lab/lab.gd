@@ -1385,12 +1385,13 @@ func _build_light_effects() -> void:
 # ---------------------------------------------------------------- personnage, caméra, finition
 
 var walk := 0.0
+var perso := 0
 var phase := -1.0
 var _perso: Node3D
 
 func _build_caped(pos: Vector3, yaw: float) -> void:
 	_perso = Node3D.new()
-	_perso.set_script(load("res://lab/perso_cape.gd"))
+	_perso.set_script(load("res://lab/perso_modele.gd") if perso == 1 else load("res://lab/perso_cape.gd"))
 	_perso.position = pos
 	_perso.rotation.y = yaw
 	add_child(_perso)
@@ -1486,6 +1487,11 @@ func _build_camera() -> void:
 		cam.fov = 38.0
 		cam.position = Vector3(1.5, gy(1.5, 3.6) + 1.25, 3.6)
 		cam.look_at(Vector3(2.6, gy(2.6, 6.4) + 1.05, 6.4))
+	elif view == 6:
+		# portrait
+		cam.fov = 30.0
+		cam.position = Vector3(2.15, gy(2.6, 6.4) + 1.62, 5.05)
+		cam.look_at(Vector3(2.6, gy(2.6, 6.4) + 1.55, 6.4))
 	elif view == 5:
 		# au ras de l'eau, le long du ruisseau
 		var rx := Terrain.river_x(-9.0)
