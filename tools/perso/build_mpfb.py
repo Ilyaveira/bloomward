@@ -64,6 +64,7 @@ for side in ["l", "r"]:
 print("EYE", eye_z, eye_front)
 
 IRIS = 0.115
+SOFT = 4
 b = bmesh.new()
 b.from_mesh(me)
 b.verts.ensure_lookup_table()
@@ -81,7 +82,7 @@ for f in b.faces:
     if all(w(v, "helper-tights") > 0.5 for v in vs):
         part = "chemise" if c.z > 1.0 else ("ceinture" if c.z > 0.955 else ("pantalon" if c.z > 0.34 else "bottes"))
     elif all(w(v, "helper-skirt") > 0.5 for v in vs):
-        part = "tunique" if c.z > 0.775 else None
+        part = ("tunique" if c.z > 0.815 else "lisere") if c.z > 0.775 else None
     elif all(w(v, "helper-hair") > 0.5 for v in vs):
         part = None
     elif all(w(v, "helper-l-eye") > 0.5 for v in vs) or all(w(v, "helper-r-eye") > 0.5 for v in vs):
@@ -110,11 +111,18 @@ for f in b.faces:
 for v in bv:
     v.co += v.normal * 0.007
 tv = set()
+cv = set()
+loose = [list(me.materials).index(mats[n]) for n in ("tunique", "lisere")]
+shirt = list(me.materials).index(mats["chemise"])
 for f in b.faces:
-    if f.material_index == list(me.materials).index(mats["tunique"]):
+    if f.material_index in loose:
         tv.update(f.verts)
+    elif f.material_index == shirt:
+        cv.update(f.verts)
+for v in cv - tv:
+    v.co += v.normal * 0.011
 for v in tv:
-    v.co += v.normal * (0.008 + 0.010 * max(0.0, min(1.0, (0.95 - v.co.z) / 0.17)))
+    v.co += v.normal * (0.014 + 0.016 * max(0.0, min(1.0, (0.95 - v.co.z) / 0.17)))
 # mesures de la tête
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -129,6 +137,16 @@ print("HEAD eye_z %.3f front %.3f back %.3f top %.3f" % (eye_z, y_f, y_b, z_top)
 def sstep(a, c, x):
     t = max(0.0, min(1.0, (x - a) / (c - a)))
     return t * t * (3 - 2 * t)
+# visage adouci : les reliefs fins (narines, plis, lèvres) sont lissés, sauf le tour des yeux
+lips_i = list(me.materials).index(mats["levres"])
+def near_eye(co):
+    return any(((co.x - e[2]) ** 2 + (co.z - e[3]) ** 2) ** 0.5 < 0.024 and co.y < -0.06 for e in eye_front.values())
+soft = [v for v in b.verts if v.co.z > eye_z - 0.085 and abs(v.co.x) < 0.12 and not near_eye(v.co)
+        and any(f.material_index in (skin_i, lips_i) for f in v.link_faces)
+        and all(f.material_index in (skin_i, lips_i) for f in v.link_faces)]
+for _ in range(SOFT):
+    bmesh.ops.smooth_vert(b, verts=soft, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+b.normal_update()
 # sourcils : deux rubans lisses posés sur la peau
 bvh = BVHTree.FromBMesh(b)
 brow_i = mat("sourcils")

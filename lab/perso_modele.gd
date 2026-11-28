@@ -25,9 +25,9 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 	var leather := Color(0.40, 0.27, 0.19)
 	var hair := Color(0.26, 0.18, 0.14)
 	var colors := {
-		"peau": skin, "levres": skin.lerp(Color(0.78, 0.42, 0.40), 0.20), "sourcils": hair.lightened(0.08),
+		"peau": skin, "levres": skin.lerp(Color(0.78, 0.42, 0.40), 0.10), "sourcils": hair.lightened(0.08),
 		"bottes": leather, "chemise": linen.darkened(0.06), "pantalon": Color(0.22, 0.25, 0.33),
-		"tunique": linen, "cheveux": hair, "ceinture": leather.darkened(0.12), "iris": Color(0.20, 0.14, 0.12), "oeil": Color(0.93, 0.92, 0.90),
+		"tunique": linen, "cheveux": hair, "ceinture": leather.darkened(0.12), "iris": Color(0.20, 0.14, 0.12), "oeil": Color(0.93, 0.92, 0.90), "lisere": cloth.darkened(0.08),
 	}
 	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
@@ -62,7 +62,7 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 				var bend: float = [0.30, 0.50, 0.35][k] * (1.0 + 0.12 * fi)
 				var gb := gr.basis.orthonormalized()
 				_curl[bi] = gb.inverse() * Basis(axis, bend) * gb
-	_sk.set_bone_pose_scale(_sk.find_bone("head"), Vector3.ONE * 1.08)
+	_sk.set_bone_pose_scale(_sk.find_bone("head"), Vector3.ONE * 1.13)
 	# la cape et ses accessoires suivent le haut du dos
 	var att := BoneAttachment3D.new()
 	att.bone_name = "spine_03"
@@ -74,14 +74,14 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 	_torso = holder
 	var gold := Color(0.86, 0.68, 0.32)
 	# cape posée sur les épaules et portée dans le dos : [demi-largeur, profondeur dos, profondeur devant, hauteur]
-	var rows := [[0.075, 0.050, 0.100, 1.500], [0.135, 0.070, 0.110, 1.478], [0.200, 0.090, 0.118, 1.445],
-		[0.262, 0.105, 0.130, 1.400], [0.292, 0.115, 0.150, 1.340], [0.302, 0.122, 0.172, 1.250],
-		[0.305, 0.135, 0.178, 1.100], [0.312, 0.160, 0.180, 0.920], [0.325, 0.190, 0.190, 0.740],
-		[0.345, 0.215, 0.205, 0.580], [0.355, 0.225, 0.210, 0.520]]
+	var rows := [[0.075, 0.050, 0.100, 1.500], [0.143, 0.080, 0.118, 1.482], [0.212, 0.102, 0.130, 1.452],
+		[0.276, 0.119, 0.144, 1.408], [0.306, 0.129, 0.164, 1.340], [0.316, 0.136, 0.186, 1.250],
+		[0.319, 0.149, 0.192, 1.100], [0.324, 0.172, 0.192, 0.920], [0.335, 0.198, 0.198, 0.740],
+		[0.350, 0.220, 0.208, 0.580], [0.358, 0.228, 0.212, 0.520]]
 	_garment(_drape(rows, 56, 0.07, GAP), _cape_mat(cloth.darkened(0.25), cloth, 0.50, 1.45), 1.0)
 	_garment(_drape(rows, 56, 0.07, GAP, true), _cape_mat(cloth.darkened(0.45)), 0.992)
-	_garment(_drape([[0.341, 0.212, 0.203, 0.60], [0.356, 0.226, 0.211, 0.515]], 56, 0.07, GAP), _cape_mat(cloth.lightened(0.45)), 1.012)
-	_garment(_drape([[0.334, 0.203, 0.198, 0.655], [0.338, 0.208, 0.201, 0.628]], 56, 0.07, GAP), _cape_mat(gold.darkened(0.05)), 1.014)
+	_garment(_drape([[0.347, 0.217, 0.206, 0.60], [0.359, 0.229, 0.213, 0.515]], 56, 0.07, GAP), _cape_mat(cloth.lightened(0.45)), 1.012)
+	_garment(_drape([[0.342, 0.209, 0.202, 0.655], [0.345, 0.213, 0.204, 0.628]], 56, 0.07, GAP), _cape_mat(gold.darkened(0.05)), 1.014)
 	_garment(_drape([[0.070, 0.046, 0.095, 1.522], [0.105, 0.060, 0.106, 1.494], [0.150, 0.076, 0.114, 1.470]], 32, 0.0, 0.0), _mat(cloth.lightened(0.32)), 1.02)
 	_part(holder, _sphere(0.13, 18), cloth.darkened(0.12), Vector3(0, 1.425, -0.105), Vector3(1.12, 0.62, 0.74))
 	_part(holder, _sphere(0.095, 14), cloth.darkened(0.30), Vector3(0, 1.448, -0.110), Vector3(1.0, 0.42, 0.66))
