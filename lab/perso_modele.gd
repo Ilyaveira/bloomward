@@ -87,14 +87,14 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 							m.set_shader_parameter(zone[1], _rgb(spec[zone[0]]))
 							m.set_shader_parameter(zone[2], 1.0)
 					m.set_shader_parameter("light_energy", float(spec.get("eclat", 2.0)))
-					# usure de l'habit (tools/perso/usure.py) : terre, pièces cousues, fil, lumières éteintes
+					# usure de l'habit (tools/perso/usure.py) : tissu élimé, teintes du pantalon et des bottes, lumières éteintes
 					if spec.has("usure"):
 						var wear: Dictionary = spec["usure"]
 						m.set_shader_parameter("wear_tex", load(wear["image"]))
 						m.set_shader_parameter("wear_amount", float(wear.get("force", 1.0)))
 						m.set_shader_parameter("fade", float(wear.get("passe", 0.0)))
 						m.set_shader_parameter("lights_awake", float(wear.get("lumieres_eveillees", 0.0)))
-						for tint: Array in [["terre", "color_dirt"], ["piece", "color_patch"], ["fil", "color_thread"]]:
+						for tint: Array in [["pantalon", "color_trousers"], ["bottes", "color_boots"], ["fil", "color_worn"]]:
 							if wear.has(tint[0]):
 								m.set_shader_parameter(tint[1], _rgb(wear[tint[0]]))
 				if names[i] == "tunique":

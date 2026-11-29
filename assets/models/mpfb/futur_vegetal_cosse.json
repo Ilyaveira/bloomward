@@ -56,86 +56,22 @@
     ]
    },
    "ample": {
-    "bas": 0.57,
+    "reference": 0.72,
+    "ourlet": 0.15,
     "haut": 0.93,
-    "jeu": 0.028,
+    "resserre": 0.86,
+    "jeu": 0.0,
     "lisser": 6
    },
    "usure": {
     "taille": 2048,
-    "terre": 1.0,
+    "elime": 1.0,
     "graine": 7,
-    "pieces": [
-     {
-      "centre": [
-       -0.166,
-       -0.11,
-       0.68
-      ],
-      "normale": [
-       -0.5,
-       -0.85,
-       0.0
-      ],
-      "demi": [
-       0.05,
-       0.06
-      ],
-      "angle": 8
-     },
-     {
-      "centre": [
-       0.139,
-       0.086,
-       0.74
-      ],
-      "normale": [
-       0.3,
-       0.95,
-       0.0
-      ],
-      "demi": [
-       0.055,
-       0.045
-      ],
-      "angle": -6
-     },
-     {
-      "centre": [
-       0.325,
-       0.025,
-       1.125
-      ],
-      "normale": [
-       0.1,
-       1.0,
-       0.1
-      ],
-      "demi": [
-       0.045,
-       0.04
-      ],
-      "angle": 40
-     }
-    ],
-    "reprises": [
-     {
-      "centre": [
-       -0.06,
-       -0.14,
-       1.21
-      ],
-      "normale": [
-       -0.2,
-       -1.0,
-       0.0
-      ],
-      "longueur": 0.075,
-      "angle": 35
-     }
+    "pantalon": [
+     0.15,
+     0.93
     ],
     "eteintes": {
-     "sous": 0.9,
      "part": 0.45,
      "graine": 3,
      "allumees": [
@@ -196,20 +132,20 @@
     "image": "res://assets/models/mpfb/futur_vegetal_cosse_uniforme_usure.png",
     "force": 1.0,
     "passe": 0.45,
-    "terre": [
-     0.56,
-     0.5,
-     0.32
+    "pantalon": [
+     0.76,
+     0.72,
+     0.61
     ],
-    "piece": [
-     0.78,
-     0.5,
-     0.4
+    "bottes": [
+     0.2,
+     0.38,
+     0.34
     ],
     "fil": [
-     0.3,
-     0.24,
-     0.18
+     0.92,
+     0.9,
+     0.83
     ]
    }
   }

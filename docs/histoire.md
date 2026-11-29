@@ -21,7 +21,7 @@ qu'une maladie venue d'ailleurs, **la Cendre**, a tué la Trame.
 
 De jeunes Veilleurs, les premiers à redescendre. Dans chaque famille on se transmet une **cosse**, graine-témoin de
 la Trame, dormante depuis toujours : celle des héros vient de germer. Leurs uniformes sont ceux de leurs
-grands-parents : déteints, rapiécés avec ce qu'on tisse au Refuge, tachés de terre, et presque toutes leurs lumières
+grands-parents : déteints, élimés aux genoux et aux coudes, et une bonne part de leurs lumières
 sont éteintes. **Elles se rallument à mesure que la vallée revit**, et la pousse grandit à chaque zone restaurée :
 la progression se lit sur le personnage.
 
@@ -50,8 +50,10 @@ soixante ans.
 
 ## Ce que cela donne à l'image
 
-- Uniforme : hérité, donc usé. Ivoire passé, taches de terre et d'herbe aux genoux et au bas des jambes, pièces
-  cousues, lumières en partie éteintes au début. Pantalon de travail, ample.
+- Uniforme : hérité, donc usé, mais soigné. Teintes passées, pantalon de toile droit, moins blanc que le haut, élimé
+  aux genoux et à l'ourlet, lumières en partie éteintes au début. Pas de pièces cousues ni de taches (essai du
+  29/11/2026 refusé : trop grossier).
 - Décor : pas de ruines de pierre médiévales. Des restes de technique douce endormie, repris par la végétation :
-  arches-serres aux nervures claires, lampes-fleurs fermées dont quelques-unes luisent encore, bassins, canaux.
+  arche-serre aux nervures claires, grande serre dont il ne reste que la coupole de nervures, lampes-fleurs fermées
+  dont quelques-unes luisent encore, bornes de lumière le long des sentiers, bassins, coques à demi enfouies.
 - Le prototype actuel (pierres autour d'une source) reste compatible : les pierres deviendront des bornes de la Trame.

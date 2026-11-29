@@ -1,16 +1,16 @@
-"""Carte d'usure d'un habit : taches de terre, pièces cousues, reprises et lumières éteintes, peintes dans le
-dépliage (UV) de l'habit à partir de la position de chaque point sur le corps au repos.
+"""Carte d'usure d'un habit, peinte dans son dépliage (UV) à partir de la position de chaque point sur le corps
+au repos : tissu élimé, zones du pantalon et des bottes (pour leur donner une autre teinte), lumières éteintes.
 
 Appelé par build_mpfb.py quand une pièce de la fiche a une clé "usure". Écrit <fiche>_<clé>_usure.png :
-  rouge = terre (0 propre, 1 très taché) ; vert = pièce cousue ; bleu = fil de couture (points autour des
-  pièces, reprises) ; vert et bleu ensemble = lumière éteinte. Lu par lab/perso_detail.gdshader.
+  rouge = tissu élimé (0 intact, 1 très usé) ; vert = pantalon (0,6 : teinte seule, sous la ceinture) ; bleu = bottes ;
+  vert et bleu ensemble = lumière éteinte (dans le pantalon et les bottes, elles le sont toutes).
+Lu par lab/perso_detail.gdshader.
 
 Repère : celui de Blender au repos (x = gauche du personnage en positif, y = dos en positif, z = hauteur, en mètres,
 bras écartés). Clés de "usure" :
-  "taille" (1024), "terre" (force, 1.0), "graine" (dessin des taches),
-  "pieces" : [{"centre": [x, y, z], "normale": [x, y, z], "demi": [demi-largeur, demi-hauteur], "angle": degrés}],
-  "reprises" : [{"centre": [x, y, z], "normale": [x, y, z], "longueur": m, "angle": degrés}]  (déchirure recousue),
-  "eteintes" : {"sous": hauteur sous laquelle tout est éteint, "part": part éteinte au-dessus (0 à 1), "graine": n,
+  "taille" (1024), "elime" (force, 1.0), "graine" (dessin de l'usure),
+  "pantalon" : [bas, haut] hauteurs de l'ourlet et de la ceinture ; plus bas, ce sont les bottes,
+  "eteintes" : {"part": part des lumières éteintes au-dessus de la ceinture (0 à 1), "graine": n,
                 "allumees": [{"centre": [x, y, z], "rayon": r}]  (lumières gardées allumées quoi qu'il arrive)}
 """
 import numpy as np
@@ -84,70 +84,38 @@ def raster(mesh, size):
     return pos, nor / np.maximum(ln, 1e-6), mask
 
 
-def frame(normal, angle):
-    """Repère posé sur le corps : deux directions le long de la surface (en travers, vers le haut) et la normale."""
-    n = np.array(normal, np.float32); n /= np.linalg.norm(n)
-    side = np.cross(np.array([0, 0, 1], np.float32), n); side /= np.linalg.norm(side)
-    up = np.cross(n, side)
-    ang = np.radians(angle)
-    return side * np.cos(ang) + up * np.sin(ang), up * np.cos(ang) - side * np.sin(ang), n
-
-
 def paint(pos, nor, mask, sp):
-    x, y, z = pos[..., 0], pos[..., 1], pos[..., 2]
+    x, z = pos[..., 0], pos[..., 2]
     seed = int(sp.get("graine", 7))
     legs = np.abs(x) < 0.30
-    # terre : bas des jambes, genoux (devant), coudes et poignets ; dessin irrégulier
-    n_lo = noise3(pos, 9.0, seed)
-    n_hi = noise3(pos, 34.0, seed + 1)
-    low = (1.0 - sstep(0.04, 0.42, z)) * 1.0
-    knees = np.exp(-((z - 0.52) / 0.075) ** 2) * np.clip(-nor[..., 1], 0, 1) * legs * 1.2
-    elbows = np.exp(-((np.abs(x) - 0.33) / 0.05) ** 2) * np.clip(nor[..., 1], 0, 1) * (~legs) * 0.7
-    cuffs = sstep(0.385, 0.43, np.abs(x)) * (~legs) * 0.6
-    raw = (low + knees + elbows + cuffs) * (0.35 + 1.1 * n_lo)
-    dirt = sstep(0.18, 0.80, raw * (0.75 + 0.5 * n_hi)) * 0.8 * float(sp.get("terre", 1.0))
-    patch = np.zeros_like(dirt)
-    thread = np.zeros_like(dirt)
-    for pc in sp.get("pieces", []):
-        c = np.array(pc["centre"], np.float32)
-        side, up, n = frame(pc["normale"], pc.get("angle", 0.0))
-        d = pos - c
-        u = (d @ side) / pc["demi"][0]
-        v = (d @ up) / pc["demi"][1]
-        # carré aux coins arrondis, un peu de travers ; seulement du côté du corps où la pièce est cousue
-        near = (np.abs(d @ n) < 0.07) & ((nor @ n) > 0.15)
-        k = (np.abs(u) ** 4 + np.abs(v) ** 4) ** 0.25 + 0.05 * (noise3(pos, 40.0, seed + 5) - 0.5)
-        patch = np.maximum(patch, (1.0 - sstep(0.97, 1.03, k)) * near)
-        # points de couture : des tirets le long du bord de la pièce, à l'intérieur
-        along = np.where(np.abs(u) > np.abs(v), v * pc["demi"][1], u * pc["demi"][0])
-        dash = np.modf(np.abs(along) / 0.018)[0] < 0.6
-        edge = (1.0 - k) * min(pc["demi"])          # distance au bord, en mètres
-        ring = (edge > 0.006) & (edge < 0.012)
-        thread = np.maximum(thread, (ring & dash & near).astype(np.float32))
-    for rp in sp.get("reprises", []):
-        side, up, n = frame(rp["normale"], rp.get("angle", 0.0))
-        d = pos - np.array(rp["centre"], np.float32)
-        u, v = d @ side, d @ up
-        near = (np.abs(d @ n) < 0.07) & ((nor @ n) > 0.15) & (np.abs(u) < rp["longueur"] * 0.5)
-        # une ligne recousue, avec de petits points en travers tous les 14 mm
-        cross = (np.modf(np.abs(u + 10.0) / 0.014)[0] < 0.40) & (np.abs(v) < 0.012)
-        thread = np.maximum(thread, ((cross | (np.abs(v) < 0.003)) & near).astype(np.float32))
-    dead = np.zeros_like(dirt)
+    hem, belt = sp.get("pantalon", [0.15, 0.93])
+    # pantalon : 1 sous la ceinture (teinte, et plus de lignes ni de lumières), 0,6 jusqu'au milieu de la ceinture
+    # (teinte seule, pour ne laisser aucun liseré clair sous la ceinture sans toucher à sa boucle)
+    trousers = np.where(z < belt - 0.07, 1.0, 0.6).astype(np.float32) * (legs & (z >= hem) & (z < belt + 0.025))
+    boots = (legs & (z < hem)).astype(np.float32)
+    # tissu élimé : genoux et devant des cuisses, bas des jambes près de l'ourlet, coudes, poignets ; dessin irrégulier
+    n_lo = noise3(pos, 8.0, seed)
+    n_hi = noise3(pos, 30.0, seed + 1)
+    front = np.clip(-nor[..., 1], 0, 1)
+    back = np.clip(nor[..., 1], 0, 1)
+    knees = np.exp(-((z - 0.50) / 0.09) ** 2) * front * legs
+    thighs = np.exp(-((z - 0.70) / 0.10) ** 2) * front * legs * 0.45
+    seat = np.exp(-((z - 0.84) / 0.07) ** 2) * back * legs * 0.35
+    hems = (1.0 - sstep(hem, hem + 0.09, z)) * trousers * 0.9
+    elbows = np.exp(-((np.abs(x) - 0.33) / 0.05) ** 2) * back * (~legs) * 0.7
+    cuffs = sstep(0.385, 0.43, np.abs(x)) * (~legs) * 0.5
+    raw = (knees + thighs + seat + hems + elbows + cuffs) * (0.45 + 1.0 * n_lo)
+    worn = sstep(0.20, 0.85, raw * (0.75 + 0.5 * n_hi)) * float(sp.get("elime", 1.0))
+    dead = np.zeros_like(worn)
     et = sp.get("eteintes")
     if et:
         nd = noise3(pos, 5.0, int(et.get("graine", 3)))
         # rang du bruit : la part demandée des points est éteinte, quelle que soit la forme du bruit
         cut = np.quantile(nd[mask], 1.0 - float(et.get("part", 0.5)))
-        dead = ((nd > cut) | (z < float(et.get("sous", 0.0)))).astype(np.float32)
+        dead = ((nd > cut) & (z >= belt)).astype(np.float32)
         for on in et.get("allumees", []):
             dead[np.linalg.norm(pos - np.array(on["centre"], np.float32), axis=-1) < on["rayon"]] = 0.0
-    g = np.maximum(patch * (1.0 - thread), dead)
-    b = np.maximum(thread, dead)
-    # une lumière éteinte ne se confond pas avec une pièce ou un fil : là où il y a une pièce, la pièce gagne
-    both = dead > 0.5
-    g = np.where(both & (patch > 0.5), patch * (1.0 - thread), g)
-    b = np.where(both & (patch > 0.5), thread, b)
-    return np.stack([dirt * (1.0 - patch * 0.6), g, b], -1) * mask[..., None]
+    return np.stack([worn, np.maximum(trousers, dead), np.maximum(boots, dead)], -1) * mask[..., None]
 
 
 def bake(obj, sp, path):
@@ -163,4 +131,4 @@ def bake(obj, sp, path):
     img.filepath_raw = path
     img.file_format = "PNG"
     img.save()
-    print("USURE", path, "couvert %.0f %%" % (100.0 * mask.mean()), "terre moy %.2f" % float(rgb[..., 0][mask].mean()))
+    print("USURE", path, "couvert %.0f %%" % (100.0 * mask.mean()), "élimé moy %.2f" % float(rgb[..., 0][mask].mean()))

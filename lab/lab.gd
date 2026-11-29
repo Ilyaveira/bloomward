@@ -904,6 +904,45 @@ func _build_remains() -> void:
 	fallen.basis = Basis(Vector3.UP, 0.7)
 	var bud := _add(_revolve([[0.0, -0.05], [0.10, -0.07], [0.15, -0.16], [0.16, -0.26], [0.13, -0.38], [0.06, -0.47], [0.0, -0.50]], 24), mats["asleep"], fa + Basis(Vector3.UP, 0.7) * Vector3(0.36, 0.14, 1.52))
 	bud.basis = Basis(Vector3.UP, 0.7) * Basis(Vector3.RIGHT, -1.35)
+	# grande serre : il n'en reste que les nervures, en coupole, et un bouton qui luit encore au sommet
+	var dc := Vector3(10.6, 0, -7.2)
+	var dg := gy(dc.x, dc.z) - 0.2
+	var dr := 4.2
+	var dh := 4.6
+	var hoop := []
+	for k in 9:
+		var a := TAU * k / 9.0 + 0.3
+		var foot_p := Vector3(dc.x + cos(a) * dr, 0, dc.z + sin(a) * dr)
+		var base_y := gy(foot_p.x, foot_p.z) - 0.2 - dg
+		var arc := []
+		var arc_r := []
+		# trois nervures sont brisées : elles s'arrêtent en chemin
+		var upto: int = 7 if k not in [2, 5, 6] else int([3, 4, 2][[2, 5, 6].find(k)])
+		for j in upto:
+			var t := j / 6.0
+			var ang := t * PI * 0.5
+			arc.append(Vector3(cos(a) * dr * cos(ang), lerpf(base_y, 0.0, minf(t * 3.0, 1.0)) + dh * sin(ang), sin(a) * dr * cos(ang)))
+			arc_r.append(lerpf(0.20, 0.10, t) if j < upto - 1 or upto == 7 else 0.03)
+		_add(_tube(arc, arc_r, 12), mats["shell"] if k % 2 == 0 else mats["shell_d"], Vector3(dc.x, dg, dc.z))
+		if upto >= 4:
+			hoop.append(Vector3(dc.x + cos(a) * dr * cos(PI * 0.25), dg + dh * sin(PI * 0.25), dc.z + sin(a) * dr * cos(PI * 0.25)))
+		_add(_revolve([[0.0, 0.50], [0.22, 0.50], [0.26, 0.44], [0.31, 0.10], [0.34, 0.0], [0.0, 0.0]], 24), mats["panel"], foot_p + Vector3(0, base_y + dg, 0))
+	for k in hoop.size() - 1:
+		if (hoop[k] as Vector3).distance_to(hoop[k + 1]) < 4.0:
+			_add(_tube([hoop[k], ((hoop[k] as Vector3) + (hoop[k + 1] as Vector3)) * 0.5 + Vector3(0, 0.12, 0), hoop[k + 1]], [0.06, 0.05, 0.06], 8), mats["shell_d"], Vector3.ZERO)
+	var dome_top := Vector3(dc.x, dg + dh, dc.z)
+	_add(_tube([Vector3(0, 0, 0), Vector3(0.03, -0.35, 0), Vector3(0, -0.70, 0)], [0.05, 0.035, 0.035], 8), mats["shell_d"], dome_top)
+	_add(_revolve([[0.0, 0.03], [0.10, 0.02], [0.24, -0.11], [0.26, -0.22], [0.23, -0.25], [0.0, -0.25]], 28), mats["panel"], dome_top + Vector3(0, -0.68, 0))
+	_add(_revolve([[0.0, -0.08], [0.15, -0.10], [0.23, -0.24], [0.25, -0.40], [0.20, -0.58], [0.09, -0.72], [0.0, -0.77]], 28), mats["lit"], dome_top + Vector3(0, -0.68, 0))
+	_ivy([[Vector3(dc.x + cos(0.3) * dr, dg + 0.5, dc.z + sin(0.3) * dr), 0.5], [Vector3(dc.x + cos(0.3) * dr * 0.97, dg + 1.3, dc.z + sin(0.3) * dr * 0.97), 0.36],
+		[Vector3(dc.x + cos(0.3 + TAU * 4.0 / 9.0) * dr, dg + 0.5, dc.z + sin(0.3 + TAU * 4.0 / 9.0) * dr), 0.5], [Vector3(dc.x + cos(0.3 + TAU * 4.0 / 9.0) * dr * 0.96, dg + 1.4, dc.z + sin(0.3 + TAU * 4.0 / 9.0) * dr * 0.96), 0.38],
+		[Vector3(dc.x + cos(0.3 + TAU * 7.0 / 9.0) * dr, dg + 0.6, dc.z + sin(0.3 + TAU * 7.0 / 9.0) * dr), 0.55], [Vector3(dc.x + cos(0.3 + TAU * 7.0 / 9.0) * dr * 0.9, dg + 2.0, dc.z + sin(0.3 + TAU * 7.0 / 9.0) * dr * 0.9), 0.4]], 60.0)
+	# bornes de lumière le long du sentier : une sur deux luit encore
+	for k in 7:
+		var bp := Vector3(-7.5 + 2.6 * k, 0, 6.3 + 1.1 * sin(k * 1.3))
+		var by := gy(bp.x, bp.z)
+		_add(_revolve([[0.0, 0.46], [0.07, 0.46], [0.11, 0.40], [0.12, 0.12], [0.16, 0.0], [0.0, 0.0]], 16), mats["shell"], bp + Vector3(0, by - 0.04, 0), Vector3.ZERO, Vector3(0.75, 0.80, 0.75))
+		_add(_revolve([[0.0, 0.60], [0.06, 0.58], [0.085, 0.52], [0.07, 0.46], [0.0, 0.46]], 16), mats["lit"] if k % 2 == 0 else mats["asleep"], bp + Vector3(0, by - 0.04, 0), Vector3.ZERO, Vector3(0.75, 0.80, 0.75))
 	# la végétation reprend les vestiges : lierre qui grimpe sur l'arche et les tiges, touffes au pied des coques
 	var climb := []
 	for k in 9:

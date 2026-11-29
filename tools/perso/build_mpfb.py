@@ -11,7 +11,7 @@ tunique, pantalon et bottes de RehmanPolanski, cheveux de culturalibre (tous CC0
 
 Avec FICHE=assets/models/mpfb/<nom>.json (et MH_PACKS), le personnage vient d'une fiche : "corps" (réglages
 de morphologie), "visage" (cibles MPFB), "pieces" (éléments des packs : clé, pack, nom, type, "gonfler",
-"ample" pour desserrer un pantalon, "usure" pour peindre la carte d'usure, voir tools/perso/usure.py),
+"ample" pour donner une coupe droite à un pantalon, "usure" pour peindre la carte d'usure, voir tools/perso/usure.py),
 "peau_au_dessus" (hauteur sous laquelle la peau cachée par les habits est retirée). La même fiche donne au
 labo les couleurs, les cartes de zones et les pièces faites par code (lab/perso_modele.gd).
 """
@@ -378,38 +378,56 @@ def flat_materials(obj, classify):
             obj.vertex_groups.remove(g)
     print("FLAT", obj.name, names)
 def ample(obj, sp):
-    """Donne de l'ampleur à un pantalon ajusté : entre "bas" (dessus de la botte) et "haut" (sous la ceinture),
-    le tissu est lissé (il ne dessine plus le corps) puis écarté de l'axe de chaque jambe de "jeu" mètres,
-    davantage vers le genou, où il blouse au-dessus de la botte. L'entrejambe s'écarte peu."""
-    from mathutils import Vector
-    lo, hi, jeu = sp.get("bas", 0.52), sp.get("haut", 0.93), sp.get("jeu", 0.02)
-    hip = arm.matrix_world @ arm.data.bones["thigh_l"].head_local
-    knee = arm.matrix_world @ arm.data.bones["calf_l"].head_local
+    """Coupe droite pour un pantalon ajusté. Sous la hauteur "reference" (haut de la cuisse, sous l'entrejambe),
+    chaque jambe garde jusqu'à "ourlet" la section qu'elle a à cette hauteur, resserrée de "resserre" en bas :
+    elle ne suit plus le genou ni le mollet. Les hanches et le haut des cuisses ne sont pas élargis.
+    Le tissu est d'abord lissé ("lisser" passes) entre l'ourlet et "haut", pour ne plus dessiner le corps."""
+    import math
+    ref, hem, hi = sp.get("reference", 0.72), sp.get("ourlet", 0.15), sp.get("haut", 0.93)
+    taper, extra = sp.get("resserre", 0.92), sp.get("jeu", 0.0)
+    joints = [arm.matrix_world @ arm.data.bones[n].head_local for n in ("thigh_l", "calf_l", "foot_l")]
+    def axis(z):
+        a, c = (joints[0], joints[1]) if z >= joints[1].z else (joints[1], joints[2])
+        t = min(1.0, max(0.0, (a.z - z) / (a.z - c.z)))
+        return a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t
+    def polar(co):
+        ax, ay = axis(co.z)
+        dx, dy = abs(co.x) - ax, co.y - ay
+        return math.hypot(dx, dy), math.atan2(dy, dx)
     mb = bmesh.new(); mb.from_mesh(obj.data)
-    inner = [v for v in mb.verts if lo + 0.015 < v.co.z < hi - 0.015 and abs(v.co.x) < 0.30]
+    legs = [v for v in mb.verts if abs(v.co.x) < 0.30]
+    inner = [v for v in legs if hem + 0.02 < v.co.z < hi - 0.015]
     for _ in range(int(sp.get("lisser", 6))):
         bmesh.ops.smooth_vert(mb, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-    for v in mb.verts:
+    # section de référence : rayon par direction autour de la jambe (les deux jambes ensemble, en miroir)
+    bins = 24
+    radius = [0.0] * bins
+    for v in legs:
+        if abs(v.co.z - ref) < 0.03:
+            r, a = polar(v.co)
+            k = int((a + math.pi) / (2 * math.pi) * bins) % bins
+            radius[k] = max(radius[k], r)
+    for k in range(bins):
+        if radius[k] == 0.0:
+            radius[k] = max(radius[(k - 1) % bins], radius[(k + 1) % bins])
+    radius = [(radius[(k - 1) % bins] + 2 * radius[k] + radius[(k + 1) % bins]) / 4 for k in range(bins)]
+    print("DROIT section de référence, rayon de %.3f à %.3f" % (min(radius), max(radius)))
+    for v in legs:
         z = v.co.z
-        up = sstep(lo, lo + 0.035, z) * (1.0 - sstep(hi - 0.07, hi, z))
-        if up <= 0.0 or abs(v.co.x) > 0.30:
+        k = sstep(hem, hem + 0.03, z) * (1.0 - sstep(ref - 0.02, ref + 0.06, z))
+        if k <= 0.0:
             continue
+        r, a = polar(v.co)
+        f = (a + math.pi) / (2 * math.pi) * bins - 0.5
+        k0 = int(math.floor(f)) % bins
+        target = radius[k0] + (radius[(k0 + 1) % bins] - radius[k0]) * (f - math.floor(f))
+        target = target * (1.0 + (taper - 1.0) * min(1.0, max(0.0, (ref - z) / (ref - hem)))) + extra
+        rn = r + (target - r) * k
+        ax, ay = axis(z)
         s = 1.0 if v.co.x >= 0.0 else -1.0
-        t = min(1.0, max(0.0, (hip.z - z) / (hip.z - knee.z)))
-        r = Vector((v.co.x - s * (hip.x + (knee.x - hip.x) * t), v.co.y - (hip.y + (knee.y - hip.y) * t), 0.0))
-        if r.length < 0.005:
-            continue
-        d = r.normalized()
-        a = jeu * up * (0.55 + 0.45 * t) * (1.0 - 0.7 * max(0.0, -d.x * s))
-        d.x *= min(1.0, abs(v.co.x) / 0.05)
-        v.co += d * a
+        v.co.x = s * (ax + math.cos(a) * rn)
+        v.co.y = ay + math.sin(a) * rn
     mb.to_mesh(obj.data); mb.free()
-    if sp.get("profil"):
-        for k in range(30):
-            z = 0.40 + 0.02 * k
-            rs = [((v.co.x - hip.x - (knee.x - hip.x) * min(1.0, max(0.0, (hip.z - z) / (hip.z - knee.z)))) ** 2 + v.co.y ** 2) ** 0.5
-                  for v in obj.data.vertices if abs(v.co.z - z) < 0.01 and 0.0 < v.co.x < 0.30]
-            if rs: print("AMPLE z=%.2f rayon %.3f à %.3f (%d points)" % (z, min(rs), max(rs), len(rs)))
 def tunic_zone(x, y, c):
     # repères lus sur la texture d'origine : ceinture en bande à droite et rectangle en bas à droite,
     # sous-manches dans les deux carrés du bas ; le reste (corps, mancherons, jupe) est d'une seule teinte
