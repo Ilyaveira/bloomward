@@ -19,6 +19,9 @@ uniform float motif_count = 20.0;
 // broderie ton sur ton au milieu du dos : une fleur à cinq pétales
 uniform vec3 emblem_color : source_color = vec3(1.0, 0.8, 0.7);
 uniform float emblem = 0.0;
+// matière : creux des plis un peu plus sombres (couleur de sommet), grain léger du tissu
+uniform float fold_shade = 0.0;
+uniform float grain = 0.0;
 varying float ly;
 varying vec3 lp;
 void vertex() {
@@ -60,6 +63,12 @@ void fragment() {
 		thread = max(thread, 1.0 - smoothstep(0.15, 0.15 + aa, r));
 		thread = max(thread, 1.0 - smoothstep(0.030, 0.030 + aa, abs(r - 1.24)));
 		c = mix(c, emblem_color, thread * emblem);
+	}
+	if (fold_shade > 0.0) {
+		c *= 1.0 + (COLOR.r - 0.5) * 2.0 * fold_shade;
+	}
+	if (grain > 0.0) {
+		c *= 1.0 + (texture(noise_tex, UV * vec2(7.0, 3.0)).r - 0.5) * grain;
 	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;

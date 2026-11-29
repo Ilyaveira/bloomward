@@ -114,24 +114,17 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 		[0.276, 0.119, 0.144, 1.408], [0.306, 0.129, 0.164, 1.340], [0.316, 0.136, 0.186, 1.250],
 		[0.319, 0.149, 0.192, 1.100], [0.324, 0.172, 0.192, 0.920], [0.335, 0.198, 0.198, 0.740],
 		[0.350, 0.220, 0.208, 0.580], [0.358, 0.228, 0.212, 0.520]]
-	var outer := _cape_mat(cloth.darkened(0.25), cloth, 0.50, 1.45)
-	_garment(_drape(rows, 56, 0.07, GAP), outer, 1.0)
-	_garment(_drape(rows, 56, 0.07, GAP, true), _cape_mat(cloth.darkened(0.45)), 0.992)
-	var band := _cape_mat(cloth.lightened(0.45))
-	_garment(_drape([[0.347, 0.217, 0.206, 0.60], [0.359, 0.229, 0.213, 0.515]], 56, 0.07, GAP), band, 1.012)
 	if fine:
-		# finitions de la cape : galon doré le long des bords, frise de losanges sur la bande claire
-		outer.set_shader_parameter("trim_color", gold.darkened(0.05))
-		outer.set_shader_parameter("edge_trim", 1.0)
-		outer.set_shader_parameter("emblem_color", cloth.lightened(0.30))
-		outer.set_shader_parameter("emblem", 0.85)
-		band.set_shader_parameter("trim_color", cloth.darkened(0.10))
-		band.set_shader_parameter("motif", 1.0)
+		_soft_cape(rows, cloth, gold)
 		_pouch(belt, leather, gold)
-	_garment(_drape([[0.342, 0.209, 0.202, 0.655], [0.345, 0.213, 0.204, 0.628]], 56, 0.07, GAP), _cape_mat(gold.darkened(0.05)), 1.014)
-	_garment(_drape([[0.070, 0.046, 0.095, 1.522], [0.105, 0.060, 0.106, 1.494], [0.150, 0.076, 0.114, 1.470]], 32, 0.0, 0.0), _mat(cloth.lightened(0.32)), 1.02)
-	_part(holder, _sphere(0.13, 18), cloth.darkened(0.12), Vector3(0, 1.425, -0.105), Vector3(1.12, 0.62, 0.74))
-	_part(holder, _sphere(0.095, 14), cloth.darkened(0.30), Vector3(0, 1.448, -0.110), Vector3(1.0, 0.42, 0.66))
+	else:
+		_garment(_drape(rows, 56, 0.07, GAP), _cape_mat(cloth.darkened(0.25), cloth, 0.50, 1.45), 1.0)
+		_garment(_drape(rows, 56, 0.07, GAP, true), _cape_mat(cloth.darkened(0.45)), 0.992)
+		_garment(_drape([[0.347, 0.217, 0.206, 0.60], [0.359, 0.229, 0.213, 0.515]], 56, 0.07, GAP), _cape_mat(cloth.lightened(0.45)), 1.012)
+		_garment(_drape([[0.342, 0.209, 0.202, 0.655], [0.345, 0.213, 0.204, 0.628]], 56, 0.07, GAP), _cape_mat(gold.darkened(0.05)), 1.014)
+		_garment(_drape([[0.070, 0.046, 0.095, 1.522], [0.105, 0.060, 0.106, 1.494], [0.150, 0.076, 0.114, 1.470]], 32, 0.0, 0.0), _mat(cloth.lightened(0.32)), 1.02)
+		_part(holder, _sphere(0.13, 18), cloth.darkened(0.12), Vector3(0, 1.425, -0.105), Vector3(1.12, 0.62, 0.74))
+		_part(holder, _sphere(0.095, 14), cloth.darkened(0.30), Vector3(0, 1.448, -0.110), Vector3(1.0, 0.42, 0.66))
 	_part(holder, _sphere(0.022, 12), gold, Vector3(0, 1.488, 0.108), Vector3(1.0, 1.0, 0.45))
 	pose(0.0, 0.0)
 
@@ -189,6 +182,142 @@ func _apply_bones() -> void:
 			t.basis = t.basis * (_curl[i] as Basis)
 		g[i] = t
 		_sk.set_bone_pose_rotation(i, (pg.affine_inverse() * t).basis.orthonormalized().get_rotation_quaternion())
+
+## Cape souple : rangées lissées, plis qui s'ouvrent vers l'ourlet, bord du bas irrégulier, capuchon qui retombe.
+func _soft_cape(rows: Array, cloth: Color, gold: Color) -> void:
+	var outer := _cape_mat(cloth.darkened(0.25), cloth, 0.50, 1.45)
+	var lining := _cape_mat(cloth.darkened(0.45))
+	var band := _cape_mat(cloth.lightened(0.45))
+	var braid := _cape_mat(gold.darkened(0.05))
+	for m: ShaderMaterial in [outer, lining, band, braid]:
+		m.set_shader_parameter("fold_shade", 0.20)
+		m.set_shader_parameter("grain", 0.10)
+	# finitions : galon doré le long des bords, fleur brodée dans le dos, frise de losanges sur la bande claire
+	outer.set_shader_parameter("trim_color", gold.darkened(0.05))
+	outer.set_shader_parameter("edge_trim", 1.0)
+	outer.set_shader_parameter("emblem_color", cloth.lightened(0.30))
+	outer.set_shader_parameter("emblem", 0.85)
+	band.set_shader_parameter("trim_color", cloth.darkened(0.10))
+	band.set_shader_parameter("motif", 1.0)
+	_garment(_drape_soft(rows, 96, FOLDS, GAP), outer, 1.0)
+	_garment(_drape_soft(rows, 96, FOLDS, GAP, true), lining, 0.992)
+	_garment(_drape_soft(rows, 96, FOLDS, GAP, false, 0.600, 0.512), band, 1.012)
+	_garment(_drape_soft(rows, 96, FOLDS, GAP, false, 0.655, 0.628), braid, 1.014)
+	var collar := [[0.070, 0.046, 0.095, 1.522], [0.105, 0.060, 0.106, 1.494], [0.150, 0.076, 0.114, 1.470]]
+	_garment(_drape_soft(collar, 48, 0.012, 0.0), _mat(cloth.lightened(0.32)), 1.02)
+	var hood := MeshInstance3D.new()
+	hood.mesh = _hood_mesh()
+	hood.material_override = _mat(cloth.darkened(0.22), cloth.darkened(0.04), 1.27, 1.50)
+	_torso.add_child(hood)
+
+const FOLDS := 0.105
+
+## Une rangée lissée : courbe qui passe par chaque rangée donnée (u = numéro de rangée, à virgule).
+func _soft_row(rows: Array, u: float) -> Array:
+	var n := rows.size()
+	var j := clampi(int(floor(u)), 0, n - 2)
+	var t := u - j
+	var out := []
+	for c in 4:
+		var p0: float = rows[maxi(j - 1, 0)][c]
+		var p1: float = rows[j][c]
+		var p2: float = rows[j + 1][c]
+		var p3: float = rows[mini(j + 2, n - 1)][c]
+		out.append(0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t))
+	return out
+
+## Les plis en travers du tissu (s de 0 à 1 d'un bord à l'autre) : plusieurs largeurs mêlées, jamais régulières.
+func _fold(s: float) -> float:
+	return 0.50 * sin(TAU * 6.5 * s + 0.6) + 0.28 * sin(TAU * 10.0 * s + 2.1) + 0.22 * sin(TAU * 3.0 * s - 1.0)
+
+func _drape_soft(rows: Array, segments: int, folds: float, gap: float, flip: bool = false, y_from: float = INF, y_to: float = -INF) -> ArrayMesh:
+	var us := PackedFloat32Array()
+	var last := rows.size() - 1.0
+	if y_from == INF:
+		for k in int(last) * 5 + 1:
+			us.append(k / 5.0)
+	else:
+		# bande entre deux hauteurs : on cherche les rangées (à virgule) qui y correspondent
+		var ends := []
+		for target: float in [y_from, y_to]:
+			var lo := 0.0
+			var hi := last
+			for _i in 24:
+				var mid := (lo + hi) * 0.5
+				if float(_soft_row(rows, mid)[3]) > target:
+					lo = mid
+				else:
+					hi = mid
+			ends.append(hi)
+		for k in 5:
+			us.append(lerpf(ends[0], ends[1], k / 4.0))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var cols := segments + 1
+	for j in us.size():
+		var r := _soft_row(rows, us[j])
+		var py: float = r[3]
+		if y_from != INF and j == us.size() - 1:
+			py = minf(py, y_to)
+		var low: float = clampf((1.47 - py) / 0.97, 0.0, 1.0)
+		var g: float = gap * pow(low, 0.6)
+		var open: float = 0.12 + 0.88 * pow(low, 0.85)
+		for i in cols:
+			var s := float(i) / segments
+			var a := PI + g + (TAU - 2.0 * g) * s
+			var c := -cos(a)
+			var depth: float = r[2] if c > 0.0 else r[1]
+			var f := _fold(s) * open
+			var k: float = 1.0 + folds * f
+			# l'ourlet n'est pas droit : il remonte et redescend d'un pli à l'autre
+			var y: float = py - low * low * (0.05 * (0.5 + 0.5 * cos(a)) + 0.020 * sin(TAU * 2.3 * s + 1.3) + 0.011 * sin(TAU * 5.1 * s + 0.4))
+			st.set_uv(Vector2(s, float(j) / maxf(1.0, us.size() - 1.0)))
+			st.set_color(Color(0.5 + 0.5 * clampf(f, -1.0, 1.0), 0.0, 0.0))
+			st.add_vertex(Vector3(sin(a) * float(r[0]) * k, y, c * depth * k))
+	for j in us.size() - 1:
+		for i in segments:
+			var a0 := j * cols + i
+			var a1 := a0 + 1
+			var b0 := a0 + cols
+			var b1 := a1 + cols
+			if flip:
+				st.add_index(a0); st.add_index(a1); st.add_index(b0)
+				st.add_index(a1); st.add_index(b1); st.add_index(b0)
+			else:
+				st.add_index(a0); st.add_index(b0); st.add_index(a1)
+				st.add_index(a1); st.add_index(b0); st.add_index(b1)
+	st.generate_normals()
+	return st.commit()
+
+## Capuchon qui retombe dans le dos : une poche de tissu en goutte, avec quelques plis.
+func _hood_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var rings := 16
+	var seg := 28
+	for j in rings + 1:
+		var t := float(j) / rings
+		var bulge := pow(sin(PI * pow(t, 0.62)), 0.85)
+		var w := 0.012 + 0.150 * bulge
+		var d := 0.008 + 0.062 * bulge
+		var cy := 1.502 - 0.25 * t
+		var cz := -(0.088 + 0.050 * sin(PI * pow(t, 0.8)))
+		for i in seg + 1:
+			var b := TAU * i / seg
+			var k := 1.0 + 0.13 * sin(3.0 * b + 5.0 * t + 0.4) * sin(PI * t) + 0.05 * sin(5.0 * b - 3.0 * t) * t
+			st.add_vertex(Vector3(cos(b) * w * k, cy + 0.012 * sin(2.0 * b + 1.0) * sin(PI * t), cz - sin(b) * d * k))
+	for j in rings:
+		for i in seg:
+			var a0 := j * (seg + 1) + i
+			var a1 := a0 + 1
+			var b0 := a0 + seg + 1
+			var b1 := a1 + seg + 1
+			st.add_index(a0); st.add_index(a1); st.add_index(b0)
+			st.add_index(a1); st.add_index(b1); st.add_index(b0)
+	st.generate_normals()
+	return st.commit()
 
 ## Petite sacoche de cuir pendue à la ceinture, sur la hanche gauche (elle suit le bassin).
 func _pouch(belt: PackedVector3Array, leather: Color, gold: Color) -> void:
