@@ -161,6 +161,164 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 func _fiche_pieces() -> void:
 	if fiche.has("manteau_petales"):
 		_petal_mantle(fiche["manteau_petales"])
+	if fiche.has("saule"):
+		_willow(fiche["saule"])
+	if fiche.has("cosse"):
+		_seed_pod(fiche["cosse"])
+
+const POD_SHADER := preload("res://lab/cosse.gdshader")
+var _sprout: Node3D
+
+## Feuilles de saule : de longues feuilles étroites pendent d'un petit col dans le dos, entre les bras,
+## et flottent chacune à son rythme. Leur nervure luit doucement.
+func _willow(spec: Dictionary) -> void:
+	var col := _rgb(spec["couleur"])
+	var tip := _rgb(spec.get("couleur_pointe", spec["couleur"]))
+	var green := _rgb(spec.get("col", [0.50, 0.68, 0.44]))
+	var light := _rgb(spec.get("nervure", [1.0, 0.9, 0.7]))
+	var energy := float(spec.get("eclat", 1.2))
+	var count := float(spec.get("nombre", 7))
+	var gap := float(spec.get("ecart", 0.056))
+	var low := float(spec.get("pointe", 0.62))
+	var back := [[0.200, 0.108, 0.10, 1.430], [0.205, 0.116, 0.10, 1.380], [0.208, 0.118, 0.10, 1.300],
+		[0.210, 0.116, 0.10, 1.150], [0.212, 0.124, 0.10, 1.000], [0.216, 0.142, 0.10, 0.880],
+		[0.222, 0.160, 0.10, 0.760], [0.228, 0.176, 0.10, 0.640], [0.232, 0.184, 0.10, 0.540]]
+	# deux nappes décalées d'une demi-feuille : celles du dessus couvrent les jours de celles du dessous
+	for layer in 2:
+		var rows := []
+		for r: Array in back:
+			rows.append([r[0], r[1] + 0.012 * layer, r[2], r[3]])
+		for inside: bool in [false, true]:
+			var m := _cape_mat(tip.darkened(0.30) if inside else tip, col.darkened(0.30) if inside else col, low, 1.40)
+			m.set_shader_parameter("strands", Vector4(count - layer, gap, gap * (0.46 - 0.04 * layer), 1.435))
+			m.set_shader_parameter("strand_tip", low + 0.12 * (1 - layer))
+			m.set_shader_parameter("petal_bulge", 0.0)
+			m.set_shader_parameter("vein_color", light)
+			m.set_shader_parameter("vein", 0.0 if inside else 1.0)
+			m.set_shader_parameter("vein_energy", energy)
+			m.set_shader_parameter("fold_shade", 0.10)
+			m.set_shader_parameter("grain", 0.06)
+			m.set_shader_parameter("motion_scale", 1.0 + 0.15 * layer)
+			_garment(_drape_soft(rows, 320, 0.0, 0.0, inside, INF, -INF, 2.0), m, 0.994 if inside else 1.0)
+	_leaf_collar(green, light, energy)
+
+## Petit col de feuille à pointes, posé sur les épaules (l'épaule reste dégagée).
+func _leaf_collar(green: Color, light: Color, energy: float, depth: float = 0.040) -> void:
+	var yoke := [[0.066, 0.058, 0.074, 1.518], [0.110, 0.082, 0.096, 1.494], [0.160, 0.096, 0.106, 1.476],
+		[0.200, 0.104, 0.114, 1.454], [0.232, 0.110, 0.122, 1.427], [0.250, 0.114, 0.130, 1.390]]
+	for inside: bool in [false, true]:
+		var m := _cape_mat(green.darkened(0.35) if inside else green.darkened(0.12), green.darkened(0.35) if inside else green.lightened(0.10), 1.40, 1.50)
+		m.set_shader_parameter("sepal", Vector3(1.457 - depth, depth, 6.0))
+		m.set_shader_parameter("vein_color", light)
+		m.set_shader_parameter("vein", 0.0 if inside else 0.8)
+		m.set_shader_parameter("vein_energy", energy * 0.6)
+		m.set_shader_parameter("grain", 0.06)
+		_garment(_drape_soft(yoke, 96, 0.010, 0.0, inside, INF, -INF, 1.4), m, 0.994 if inside else 1.0)
+
+## Cosse portée sur le dos : une graine allongée, à écailles, dont les sillons luisent ; deux bretelles ;
+## une jeune pousse sort du haut, près de l'épaule gauche, et se balance à la marche.
+func _seed_pod(spec: Dictionary) -> void:
+	var col := _rgb(spec["couleur"])
+	var top := _rgb(spec.get("couleur_haut", spec["couleur"]))
+	var light := _rgb(spec.get("lumiere", [0.6, 1.0, 0.85]))
+	var strap := _rgb(spec.get("bretelles", [0.70, 0.56, 0.34]))
+	var leaf := _rgb(spec.get("pousse", [0.50, 0.74, 0.40]))
+	var energy := float(spec.get("eclat", 2.0))
+	# la cosse : large en haut, en pointe en bas, un peu aplatie contre le dos
+	var cy := 1.265
+	var half := 0.185
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var rings := 22
+	var seg := 36
+	for j in rings + 1:
+		var t := float(j) / rings
+		var r := pow(sin(PI * pow(t, 0.72)), 0.75)
+		for i in seg + 1:
+			var b := TAU * i / seg
+			# trois écailles : la coque se creuse un peu le long des sillons
+			var k := 1.0 - 0.05 * pow(absf(cos(2.0 * (b + 0.63 * sin(PI * t)))), 6.0) * sin(PI * t)
+			st.set_uv(Vector2(float(i) / seg, t))
+			st.add_vertex(Vector3(cos(b) * 0.112 * r * k, cy + half - 2.0 * half * t, -0.170 + 0.030 * t - 0.010 * sin(PI * t) + sin(b) * 0.076 * r * k))
+	for j in rings:
+		for i in seg:
+			var a0 := j * (seg + 1) + i
+			st.add_index(a0); st.add_index(a0 + 1); st.add_index(a0 + seg + 1)
+			st.add_index(a0 + 1); st.add_index(a0 + seg + 2); st.add_index(a0 + seg + 1)
+	st.generate_normals()
+	var pm := _mat(col, top, 0.0, 1.0)
+	pm.shader = POD_SHADER
+	pm.set_shader_parameter("glow_color", light)
+	pm.set_shader_parameter("glow_energy", energy)
+	var pod := MeshInstance3D.new()
+	pod.mesh = st.commit()
+	pod.material_override = pm
+	pod.extra_cull_margin = 0.5
+	_torso.add_child(pod)
+	# bretelles : elles passent sur l'épaule, de la poitrine à la cosse (points relevés sur le corps mesuré en pose)
+	var path := [Vector3(0.098, 1.270, 0.176), Vector3(0.104, 1.320, 0.154), Vector3(0.112, 1.360, 0.132),
+		Vector3(0.118, 1.400, 0.110), Vector3(0.124, 1.435, 0.087), Vector3(0.128, 1.460, 0.048),
+		Vector3(0.130, 1.474, 0.004), Vector3(0.128, 1.464, -0.048), Vector3(0.122, 1.437, -0.096),
+		Vector3(0.110, 1.390, -0.112), Vector3(0.094, 1.335, -0.118)]
+	for s in [1.0, -1.0]:
+		var band := MeshInstance3D.new()
+		band.mesh = _ribbon(path, 0.030, s)
+		band.material_override = _mat(strap)
+		_torso.add_child(band)
+	# jeune pousse : une tige fine et deux feuilles, avec un point de lumière à leur naissance
+	_sprout = _node(_torso, Vector3(0.050, cy + half - 0.025, -0.172))
+	var stem := [Vector3(0, 0, 0), Vector3(0.012, 0.045, -0.006), Vector3(0.030, 0.090, -0.008), Vector3(0.044, 0.128, -0.004)]
+	var sm := MeshInstance3D.new()
+	sm.mesh = _ribbon(stem, 0.007, 1.0, true)
+	sm.material_override = _mat(leaf.darkened(0.15))
+	_sprout.add_child(sm)
+	for side in [1.0, -1.0]:
+		var lf := _part(_sprout, _sphere(0.5, 14), leaf, stem[3] + Vector3(0.034 * side, 0.020, 0.0), Vector3(0.080, 0.012, 0.040))
+		lf.rotation = Vector3(0.25, 0.3 * side, 0.55 * side)
+	var bud := MeshInstance3D.new()
+	bud.mesh = _sphere(0.008, 10)
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = light
+	bm.emission_enabled = true
+	bm.emission = light
+	bm.emission_energy_multiplier = energy
+	bud.material_override = bm
+	bud.position = stem[3] + Vector3(0, 0.004, 0)
+	_sprout.add_child(bud)
+	if spec.has("col"):
+		_leaf_collar(_rgb(spec["col"]), light, energy * 0.5, 0.030)
+
+## Ruban plat qui suit une suite de points (bretelle), ou petite tige ronde (`round`). `side` = -1 : en miroir.
+func _ribbon(points: Array, width: float, side: float = 1.0, round: bool = false) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var n := points.size()
+	var around := 6 if round else 2
+	for j in n:
+		var p: Vector3 = points[j]
+		var dir: Vector3 = ((points[mini(j + 1, n - 1)] as Vector3) - (points[maxi(j - 1, 0)] as Vector3)).normalized()
+		var ax := Vector3.RIGHT
+		var up := dir.cross(ax).normalized()
+		for i in around + 1:
+			var o := ax * width * (float(i) / around - 0.5)
+			if round:
+				var b := TAU * i / around
+				o = (ax * cos(b) + up * sin(b)) * width * 0.5
+			var v := p + o
+			st.add_vertex(Vector3(v.x * side, v.y, v.z))
+	for j in n - 1:
+		for i in around:
+			var a0 := j * (around + 1) + i
+			var b0 := a0 + around + 1
+			# les deux faces, pour que le ruban se voie de partout
+			st.add_index(a0); st.add_index(a0 + 1); st.add_index(b0)
+			st.add_index(a0 + 1); st.add_index(b0 + 1); st.add_index(b0)
+			st.add_index(a0); st.add_index(b0); st.add_index(a0 + 1)
+			st.add_index(a0 + 1); st.add_index(b0); st.add_index(b0 + 1)
+	st.generate_normals()
+	return st.commit()
 
 ## Manteau de pétales : une collerette découpée en pointes posée sur les épaules, et trois pétales qui se
 ## recouvrent dans le dos, entre les bras (les bras restent libres). Leurs nervures luisent doucement.
@@ -317,6 +475,9 @@ func pose(phase: float, amount: float) -> void:
 	var y_r := lerpf(RUN_HOP, y_stance / maxf(stance, 0.001), minf(stance, 1.0))
 	y_r = maxf(y_r, -low)
 	_body.position.y = lerpf(y_w, y_r, r) + breath
+	if _sprout != null:
+		# la jeune pousse se balance : un peu toute seule, davantage à chaque pas
+		_sprout.rotation = Vector3(-0.16 * a * sin(2.0 * phase + 0.6) - 0.25 * r, 0.0, 0.07 * sin(_clock * 1.4) + 0.10 * a * cos(phase))
 	for m in _cape_mats:
 		m.set_shader_parameter("motion", lerpf(0.55 * a, 1.15, r))
 		m.set_shader_parameter("stride", phase)

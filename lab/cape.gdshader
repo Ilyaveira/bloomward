@@ -33,6 +33,10 @@ uniform float petal_bulge = 0.0;     // bombé du pétale : son milieu ressort, 
 uniform vec3 vein_color : source_color = vec3(1.0, 0.9, 0.7);
 uniform float vein = 0.0;
 uniform float vein_energy = 1.2;
+// feuilles de saule : le tissu est découpé en longues feuilles étroites qui bougent chacune à leur rythme.
+// strands = (nombre, écart entre deux feuilles, demi-largeur, hauteur du haut) ; strand_tip = hauteur de la plus longue pointe
+uniform vec4 strands = vec4(0.0);
+uniform float strand_tip = 0.7;
 // collerette : bord du bas découpé en pointes autour du cou (sepal = hauteur des pointes, amplitude, nombre)
 uniform vec3 sepal = vec3(0.0);
 varying float ly;
@@ -51,6 +55,13 @@ void vertex() {
 	}
 	float w = clamp((1.47 - VERTEX.y) / 0.97, 0.0, 1.0);
 	w *= w;
+	if (strands.x > 0.0) {
+		// chaque feuille a son propre balancement, en plus du mouvement d'ensemble
+		float id = floor(VERTEX.x / strands.y + 0.5 * strands.x);
+		float ph = id * 2.399;
+		VERTEX.z -= w * (0.030 * sin(TIME * 1.6 + ph) + mo * 0.09 * sin(stride * 2.0 + ph));
+		VERTEX.x += w * (0.018 * sin(TIME * 1.1 + ph * 1.7) + mo * 0.03 * sin(stride + ph));
+	}
 	float back = smoothstep(-0.05, 0.22, -VERTEX.z);
 	float side = VERTEX.x;
 	if (live_folds > 0.0) {
@@ -77,6 +88,31 @@ void fragment() {
 		// liseré clair le long du bord découpé
 		float aa = fwidth(lp.y);
 		c = mix(c, vein_color, (1.0 - smoothstep(0.006, 0.006 + aa, lp.y - hem)) * vein);
+	}
+	if (strands.x > 0.0) {
+		float u = lp.x / strands.y + 0.5 * strands.x;
+		float id = floor(u);
+		float px = (fract(u) - 0.5) * strands.y;
+		float mid_id = 0.5 * (strands.x - 1.0);
+		float rnd = fract(sin(id * 12.9898 + 4.1) * 43758.5453);
+		// la feuille du milieu est la plus longue, les autres raccourcissent vers les côtés
+		float tip = strand_tip + 0.11 * abs(id - mid_id) + 0.09 * rnd;
+		float t = clamp((strands.w - lp.y) / (strands.w - tip), 0.0, 1.0);
+		// feuille longue : une tige fine en haut, la plus grande largeur vers le milieu, une pointe effilée
+		float wd = strands.z * (0.16 + 0.84 * smoothstep(0.02, 0.42, t)) * pow(max(1.0 - pow(t, 2.2), 0.0), 0.75);
+		float edge = wd - abs(px);
+		if (lp.z > 0.02 || id < 0.0 || id >= strands.x || lp.y < tip || edge < 0.0) {
+			discard;
+		}
+		float aa = fwidth(px) * 1.2;
+		float mid = (1.0 - smoothstep(0.0014, 0.0014 + aa, abs(px))) * 0.9;
+		float rim = (1.0 - smoothstep(0.002, 0.002 + aa, edge)) * 0.35;
+		float q = abs(px) / max(wd, 0.001);
+		float sv = abs(fract((strands.w - lp.y) * 16.0 - q * 0.8) - 0.5);
+		float side = (1.0 - smoothstep(0.03, 0.03 + fwidth(sv) * 1.5, sv)) * smoothstep(0.003, 0.010, abs(px)) * (1.0 - smoothstep(0.5, 0.9, q)) * 0.22;
+		glow = max(max(mid, rim), side) * (0.3 + 0.7 * smoothstep(0.0, 0.3, t)) * vein;
+		c = mix(c, color, 0.25 * rnd);
+		c *= 1.0 - 0.12 * smoothstep(0.012, 0.0, edge);
 	}
 	if (petal_shape.y > 0.0) {
 		float px = (petal_pair > 0.5 ? abs(lp.x) : lp.x) - petal_shape.x;

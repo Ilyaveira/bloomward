@@ -1,0 +1,120 @@
+{
+ "nom": "Futur végétal, variante B : feuilles de saule",
+ "modele": "res://assets/models/mpfb/futur_vegetal.glb",
+ "tete": 1.08,
+ "pieces": [
+  {
+   "cle": "uniforme",
+   "pack": "suits02",
+   "nom": "thegreatengineer_galactic_warrior_uniform",
+   "texture": {
+    "fichier": "Glactic_Warrior_02.png",
+    "relief": 1.6,
+    "panneau": [
+     [
+      75,
+      30,
+      42,
+      70
+     ]
+    ],
+    "ligne": [
+     [
+      8,
+      8,
+      8,
+      28
+     ],
+     [
+      125,
+      85,
+      15,
+      50
+     ]
+    ],
+    "lumiere": [
+     [
+      20,
+      235,
+      215,
+      120
+     ],
+     [
+      10,
+      150,
+      50,
+      70
+     ]
+    ],
+    "fond": [
+     [
+      90,
+      87,
+      55,
+      45
+     ]
+    ]
+   }
+  },
+  {
+   "cle": "cheveux",
+   "pack": "hair01",
+   "nom": "culturalibre_hair_05",
+   "type": "Hair"
+  }
+ ],
+ "couleurs": {
+  "uniforme": [
+   0.9,
+   0.88,
+   0.8
+  ]
+ },
+ "reliefs": {
+  "uniforme": {
+   "image": "res://assets/models/mpfb/futur_vegetal_uniforme.png",
+   "panneau": [
+    0.2,
+    0.38,
+    0.34
+   ],
+   "ligne": [
+    0.7,
+    0.56,
+    0.34
+   ],
+   "lumiere": [
+    0.55,
+    1.0,
+    0.85
+   ],
+   "eclat": 2.2
+  }
+ },
+ "saule": {
+  "couleur": [
+   0.94,
+   0.45,
+   0.38
+  ],
+  "couleur_pointe": [
+   0.99,
+   0.74,
+   0.56
+  ],
+  "col": [
+   0.5,
+   0.68,
+   0.44
+  ],
+  "nervure": [
+   1.0,
+   0.9,
+   0.7
+  ],
+  "eclat": 1.3,
+  "nombre": 5,
+  "ecart": 0.084,
+  "pointe": 0.62
+ }
+}
