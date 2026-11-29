@@ -10,7 +10,8 @@ Avec MH_PACKS=/dossier/des/packs (packs CC0 « suits02 » et « hair01 » de Mak
 tunique, pantalon et bottes de RehmanPolanski, cheveux de culturalibre (tous CC0).
 
 Avec FICHE=assets/models/mpfb/<nom>.json (et MH_PACKS), le personnage vient d'une fiche : "corps" (réglages
-de morphologie), "visage" (cibles MPFB), "pieces" (éléments des packs : clé, pack, nom, type, "gonfler"),
+de morphologie), "visage" (cibles MPFB), "pieces" (éléments des packs : clé, pack, nom, type, "gonfler",
+"ample" pour desserrer un pantalon, "usure" pour peindre la carte d'usure, voir tools/perso/usure.py),
 "peau_au_dessus" (hauteur sous laquelle la peau cachée par les habits est retirée). La même fiche donne au
 labo les couleurs, les cartes de zones et les pièces faites par code (lab/perso_modele.gd).
 """
@@ -376,6 +377,39 @@ def flat_materials(obj, classify):
         if g.name not in bone_names:
             obj.vertex_groups.remove(g)
     print("FLAT", obj.name, names)
+def ample(obj, sp):
+    """Donne de l'ampleur à un pantalon ajusté : entre "bas" (dessus de la botte) et "haut" (sous la ceinture),
+    le tissu est lissé (il ne dessine plus le corps) puis écarté de l'axe de chaque jambe de "jeu" mètres,
+    davantage vers le genou, où il blouse au-dessus de la botte. L'entrejambe s'écarte peu."""
+    from mathutils import Vector
+    lo, hi, jeu = sp.get("bas", 0.52), sp.get("haut", 0.93), sp.get("jeu", 0.02)
+    hip = arm.matrix_world @ arm.data.bones["thigh_l"].head_local
+    knee = arm.matrix_world @ arm.data.bones["calf_l"].head_local
+    mb = bmesh.new(); mb.from_mesh(obj.data)
+    inner = [v for v in mb.verts if lo + 0.015 < v.co.z < hi - 0.015 and abs(v.co.x) < 0.30]
+    for _ in range(int(sp.get("lisser", 6))):
+        bmesh.ops.smooth_vert(mb, verts=inner, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    for v in mb.verts:
+        z = v.co.z
+        up = sstep(lo, lo + 0.035, z) * (1.0 - sstep(hi - 0.07, hi, z))
+        if up <= 0.0 or abs(v.co.x) > 0.30:
+            continue
+        s = 1.0 if v.co.x >= 0.0 else -1.0
+        t = min(1.0, max(0.0, (hip.z - z) / (hip.z - knee.z)))
+        r = Vector((v.co.x - s * (hip.x + (knee.x - hip.x) * t), v.co.y - (hip.y + (knee.y - hip.y) * t), 0.0))
+        if r.length < 0.005:
+            continue
+        d = r.normalized()
+        a = jeu * up * (0.55 + 0.45 * t) * (1.0 - 0.7 * max(0.0, -d.x * s))
+        d.x *= min(1.0, abs(v.co.x) / 0.05)
+        v.co += d * a
+    mb.to_mesh(obj.data); mb.free()
+    if sp.get("profil"):
+        for k in range(30):
+            z = 0.40 + 0.02 * k
+            rs = [((v.co.x - hip.x - (knee.x - hip.x) * min(1.0, max(0.0, (hip.z - z) / (hip.z - knee.z)))) ** 2 + v.co.y ** 2) ** 0.5
+                  for v in obj.data.vertices if abs(v.co.z - z) < 0.01 and 0.0 < v.co.x < 0.30]
+            if rs: print("AMPLE z=%.2f rayon %.3f à %.3f (%d points)" % (z, min(rs), max(rs), len(rs)))
 def tunic_zone(x, y, c):
     # repères lus sur la texture d'origine : ceinture en bande à droite et rectangle en bas à droite,
     # sous-manches dans les deux carrés du bas ; le reste (corps, mancherons, jupe) est d'une seule teinte
@@ -392,7 +426,12 @@ if FICHE:
             for v in mb.verts:
                 v.co += v.normal * pc["gonfler"]
             mb.to_mesh(worn[key].data); mb.free()
+        if pc.get("ample"):
+            ample(worn[key], pc["ample"])
         flat_materials(worn[key], lambda x, y, c, k_=key: k_)
+        if pc.get("usure"):
+            import usure
+            usure.bake(worn[key], pc["usure"], os.path.splitext(os.environ["FICHE"])[0] + "_" + key + "_usure.png")
 elif PACKS:
     flat_materials(worn["tunique"], tunic_zone)
     # la jupe s'évase un peu vers l'ourlet (ceinture et lanière comprises) et le pantalon se resserre

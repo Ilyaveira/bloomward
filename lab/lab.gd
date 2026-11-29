@@ -82,6 +82,8 @@ func _ready() -> void:
 	_build_ground()
 	_build_water()
 	_build_ruins()
+	if decor == 1 and style == 3:
+		_swap_ruins_for_remains()
 	_build_rocks()
 	_build_trees()
 	if style == 0 or style == 3:
@@ -383,7 +385,10 @@ func _box(s: Vector3) -> BoxMesh:
 
 func _build_ruins() -> void:
 	if style == 3:
+		var before := get_child_count()
 		_build_ruins_worn()
+		for i in range(before, get_child_count()):
+			get_child(i).set_meta("ruin", true)
 		return
 	var st := _stone()
 	# margelle du bassin et vasque
@@ -708,6 +713,179 @@ func _build_ruins_worn() -> void:
 	for c in [Vector3(-7.9, 0, -3.4), Vector3(-4.6, 0, -3.3), Vector3(-5.6, 0, -2.9), Vector3(5.9, 0, -4.7), Vector3(4.5, 0, -4.9), Vector3(7.9, 0, -1.8), Vector3(9.4, 0, -0.2), Vector3(-9.6, 0, 1.3), Vector3(-8.4, 0, 0.1), Vector3(3.5, 0, 1.4), Vector3(-3.3, 0, 1.6), Vector3(-2.9, 0, -3.4)]:
 		var sc := rng.randf_range(0.10, 0.24)
 		_add(chip_meshes[rng.randi() % 2], _stone_mats[rng.randi() % 3], c + Vector3(0, gy(c.x, c.z) + sc * 0.15, 0), Vector3(0, rng.randf() * TAU, 0), Vector3.ONE * sc)
+
+
+# ---------------------------------------------------------------- vestiges du futur végétal
+
+var decor := 0   # 0 : ruines de pierre ; 1 : vestiges d'une technique douce endormie (--lab-decor 1)
+
+## Remplace les ruines de pierre par les vestiges, sans toucher au tirage au sort du reste de la scène
+## (arbres, rochers, herbe restent à la même place dans les deux décors).
+func _swap_ruins_for_remains() -> void:
+	for c in get_children():
+		if c is MeshInstance3D and c.has_meta("ruin"):
+			c.queue_free()
+	_build_remains()
+
+func _lamp_mat(light: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = light
+	m.emission_enabled = true
+	m.emission = light
+	m.emission_energy_multiplier = energy
+	return m
+
+## Tube qui suit une suite de points (tige, nervure, margelle), de rayon variable ; la courbe est adoucie.
+func _tube(points: Array, radii: Array, seg: int = 14, sub: int = 4) -> ArrayMesh:
+	var pts := []
+	var rad := []
+	var n := points.size()
+	for j in n - 1:
+		var p0: Vector3 = points[maxi(j - 1, 0)]
+		var p1: Vector3 = points[j]
+		var p2: Vector3 = points[j + 1]
+		var p3: Vector3 = points[mini(j + 2, n - 1)]
+		for k in sub:
+			var t := float(k) / sub
+			pts.append(0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t))
+			rad.append(lerpf(radii[j], radii[j + 1], t))
+	pts.append(points[n - 1])
+	rad.append(radii[n - 1])
+	n = pts.size()
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	var up := Vector3.FORWARD
+	for j in n:
+		var dir: Vector3 = ((pts[mini(j + 1, n - 1)] as Vector3) - (pts[maxi(j - 1, 0)] as Vector3)).normalized()
+		var side := dir.cross(up)
+		if side.length() < 0.05:
+			side = dir.cross(Vector3.RIGHT)
+		side = side.normalized()
+		up = side.cross(dir).normalized()
+		for i in seg + 1:
+			var a := TAU * i / seg
+			var o := side * cos(a) + up * sin(a)
+			vs.append((pts[j] as Vector3) + o * float(rad[j]))
+			ns.append(o)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in vs.size():
+		st.set_normal(ns[i])
+		st.add_vertex(vs[i])
+	for j in n - 1:
+		for i in seg:
+			var a0 := j * (seg + 1) + i
+			var b0 := a0 + seg + 1
+			for tri: Array in [[a0, a0 + 1, b0], [a0 + 1, b0 + 1, b0]]:
+				var g := (vs[tri[1]] - vs[tri[0]]).cross(vs[tri[2]] - vs[tri[0]])
+				if g.dot(ns[tri[0]] + ns[tri[1]] + ns[tri[2]]) > 0.0:
+					tri = [tri[0], tri[2], tri[1]]
+				for id: int in tri:
+					st.add_index(id)
+	return st.commit()
+
+## Lampe-fleur : une tige qui se recourbe en crosse et porte un bouton fermé. `state` : 2 allumée, 1 endormie,
+## 0 cassée (il ne reste que le bas de la tige).
+func _lamp_flower(at: Vector3, h: float, yaw: float, state: int, mats: Dictionary) -> void:
+	var g := Vector3(at.x, gy(at.x, at.z) - 0.10, at.z)
+	var b := Basis(Vector3.UP, yaw)
+	var path := [Vector3(0, 0, 0), Vector3(0.04, h * 0.32, 0.02), Vector3(-0.05, h * 0.66, -0.02), Vector3(0.0, h * 0.90, 0),
+		Vector3(0.20, h * 1.0, 0), Vector3(0.42, h * 0.97, 0), Vector3(0.52, h * 0.88, 0)]
+	var radii := [0.15, 0.115, 0.095, 0.08, 0.07, 0.06, 0.05]
+	if state == 0:
+		path = [path[0], path[1] * 0.9, Vector3(-0.03, h * 0.50, -0.01), Vector3(-0.05, h * 0.56, -0.02)]
+		radii = [0.15, 0.12, 0.11, 0.03]
+	var stem := _add(_tube(path, radii), mats["shell"], g)
+	stem.basis = b
+	# collerette à la base, deux feuilles à mi-hauteur
+	_add(_revolve([[0.0, 0.34], [0.17, 0.34], [0.23, 0.26], [0.27, 0.10], [0.28, 0.0], [0.0, 0.0]], 28), mats["panel"], g)
+	for k in 2:
+		var lf := _add(_sphere(0.5, 16), mats["leaf"], g + b * Vector3(0.20 if k == 0 else -0.22, h * (0.36 if k == 0 else 0.48), 0.0))
+		lf.basis = b * Basis(Vector3(0, 0, 1), 0.7 if k == 0 else -0.8) * Basis.from_scale(Vector3(0.52, 0.035, 0.20))
+	if state == 0:
+		return
+	var tip: Vector3 = g + b * (path[6] as Vector3)
+	_add(_revolve([[0.0, 0.03], [0.07, 0.02], [0.155, -0.08], [0.17, -0.15], [0.15, -0.17], [0.0, -0.17]], 24), mats["panel"], tip)
+	_add(_revolve([[0.0, -0.05], [0.10, -0.07], [0.15, -0.16], [0.16, -0.26], [0.13, -0.38], [0.06, -0.47], [0.0, -0.50]], 24), mats["lit"] if state == 2 else mats["asleep"], tip)
+
+## Vestiges du futur végétal : arche-serre aux nervures claires, lampes-fleurs, margelle lisse, coques à demi
+## enfouies. Une technique douce, endormie, que la végétation reprend ; quelques lumières luisent encore.
+func _build_remains() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = SEED + 7
+	var ivory := Color(0.90, 0.88, 0.81)
+	var mats := {
+		"shell": solid(ivory.darkened(0.04), ivory.lightened(0.25), -0.4, 0.5, 1.0),
+		"shell_d": solid(ivory.darkened(0.12), ivory, -0.4, 0.5, 0.7),
+		"panel": solid(Color(0.20, 0.38, 0.34), Color(0.27, 0.47, 0.41), -0.4, 0.5, 0.5),
+		"leaf": solid(Color(0.30, 0.50, 0.36), Color(0.42, 0.62, 0.42)),
+		"asleep": solid(Color(0.60, 0.68, 0.64), Color(0.72, 0.78, 0.74)),
+		"lit": _lamp_mat(Color(0.62, 1.0, 0.86), 1.8),
+		"warm": _lamp_mat(Color(1.0, 0.88, 0.62), 1.6),
+	}
+	# margelle du bassin : un anneau lisse, ouvert là où l'eau s'échappe ; son joint de lumière luit encore par endroits
+	var ring := []
+	var ring_r := []
+	var seam := []
+	for i in 29:
+		var a := deg_to_rad(32.0 + 296.0 * i / 28.0) + PI
+		var p := Vector3(sin(a) * 2.75, 0.0, cos(a) * 2.75)
+		var edge := 1.0 - smoothstep(0.0, 2.5, float(mini(i, 28 - i)))
+		ring.append(p + Vector3(0, (gy(p.x, p.z) + 0.06 - 0.30 * edge) / 0.62, 0))
+		ring_r.append(0.30 - 0.10 * edge)
+		seam.append(p * 0.985 + Vector3(0, gy(p.x, p.z) + 0.245, 0))
+	# section aplatie : une margelle basse et large plutôt qu'un boudin
+	_add(_tube(ring, ring_r, 16, 3), mats["shell"], Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 0.62, 1.0))
+	_add(_tube(seam.slice(4, 13), [0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02], 6, 3), mats["lit"], Vector3.ZERO)
+	_add(_tube(seam.slice(15, 25), [0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02], 6, 3), mats["asleep"], Vector3.ZERO)
+	# vasque sur pied, en corolle
+	_add(_revolve([[0.0, 0.90], [0.30, 0.91], [0.52, 0.97], [0.60, 1.02], [0.67, 1.03], [0.69, 1.00], [0.66, 0.95], [0.54, 0.86], [0.38, 0.78], [0.29, 0.74], [0.26, 0.68], [0.24, 0.42], [0.27, 0.24], [0.38, 0.14], [0.45, 0.10], [0.46, 0.0], [0.0, 0.0]], 48), mats["shell"], Vector3(0, gy(0, 0) - 0.02, 0))
+	# arche-serre : deux nervures qui montent du sol et se rejoignent, doublées d'une nervure fine ; un bouton y pend
+	var ap := Vector3(-6.2, 0, -4.6)
+	var ab := Basis(Vector3.UP, 0.55)
+	var g0 := minf(gy(ap.x - 1.3, ap.z + 0.8), gy(ap.x + 1.3, ap.z - 0.8)) - 0.15
+	var org := Vector3(ap.x, g0, ap.z)
+	var rib := [Vector3(1.66, 0.0, 0), Vector3(1.60, 0.9, 0), Vector3(1.52, 1.8, 0), Vector3(1.32, 2.7, 0), Vector3(0.94, 3.5, 0), Vector3(0.46, 4.12, 0), Vector3(0.0, 4.42, 0)]
+	for sx in [1.0, -1.0]:
+		var outer := []
+		var inner := []
+		for q: Vector3 in rib:
+			outer.append(Vector3(q.x * sx, q.y, 0))
+			inner.append(Vector3(q.x * sx * 0.74, q.y * 0.85, 0))
+		var m1 := _add(_tube(outer, [0.34, 0.24, 0.20, 0.175, 0.15, 0.13, 0.12], 18), mats["shell"], org)
+		m1.basis = ab
+		var m2 := _add(_tube(inner, [0.10, 0.075, 0.065, 0.06, 0.055, 0.05, 0.05], 10), mats["shell_d"], org)
+		m2.basis = ab
+		for k in [1, 2, 3, 4, 5]:
+			var m3 := _add(_tube([outer[k], ((outer[k] as Vector3) + (inner[k] as Vector3)) * 0.5 + Vector3(0, 0.10, 0), inner[k]], [0.04, 0.03, 0.035], 8), mats["shell_d"], org)
+			m3.basis = ab
+		# manchon vert profond au pied, et son anneau de lumière (un seul luit encore)
+		var foot: Vector3 = org + ab * Vector3(1.63 * sx, 0, 0)
+		_add(_revolve([[0.0, 0.62], [0.27, 0.62], [0.31, 0.56], [0.36, 0.12], [0.40, 0.0], [0.0, 0.0]], 32), mats["panel"], foot)
+		_add(_revolve([[0.0, 0.67], [0.27, 0.67], [0.295, 0.645], [0.27, 0.62], [0.0, 0.62]], 32), mats["lit"] if sx > 0.0 else mats["asleep"], foot)
+	var apex: Vector3 = org + ab * Vector3(0, 4.30, 0)
+	_add(_tube([Vector3(0, 0, 0), Vector3(0.02, -0.25, 0), Vector3(0, -0.50, 0)], [0.04, 0.03, 0.03], 8), mats["shell_d"], apex)
+	_add(_revolve([[0.0, 0.03], [0.08, 0.02], [0.19, -0.09], [0.21, -0.18], [0.185, -0.20], [0.0, -0.20]], 28), mats["panel"], apex + Vector3(0, -0.48, 0))
+	_add(_revolve([[0.0, -0.06], [0.12, -0.08], [0.185, -0.19], [0.20, -0.32], [0.16, -0.47], [0.07, -0.58], [0.0, -0.62]], 28), mats["warm"], apex + Vector3(0, -0.48, 0))
+	# coques à demi enfouies, là où étaient les murs et les blocs épars
+	for c in [[ap + ab * Vector3(-2.9, 0, 0.1), 0.95], [ap + ab * Vector3(2.7, 0, -0.1), 0.70], [ap + ab * Vector3(-3.2, 0, 1.6), 0.45],
+			[Vector3(-3.4, 0, -6.6), 0.75], [Vector3(-8.4, 0, -6.4), 0.9], [Vector3(3.2, 0, -7.6), 0.8], [Vector3(6.3, 0, 4.2), 0.6]]:
+		var cp: Vector3 = c[0]
+		var cr: float = c[1]
+		var dome := _add(_sphere(cr, 28), mats["shell"] if r.randf() < 0.6 else mats["shell_d"], Vector3(cp.x, gy(cp.x, cp.z) - cr * 0.28, cp.z))
+		dome.basis = Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.RIGHT, r.randf_range(-0.12, 0.12)) * Basis.from_scale(Vector3(1.0, 0.78, r.randf_range(0.85, 1.0)))
+		# une calotte vert profond la coiffe, comme une graine
+		var cap := _add(_revolve([[0.0, cr * 0.80], [cr * 0.30, cr * 0.77], [cr * 0.50, cr * 0.66], [cr * 0.52, cr * 0.60], [0.0, cr * 0.60]], 24), mats["panel"], dome.position)
+		cap.basis = dome.basis.orthonormalized()
+	# lampes-fleurs à la place des colonnes : une allumée, une endormie, une cassée, une couchée dans l'herbe
+	_lamp_flower(Vector3(5.2, 0, -5.4), 3.5, 2.4, 2, mats)
+	_lamp_flower(Vector3(-9.0, 0, 0.6), 2.7, 0.4, 1, mats)
+	_lamp_flower(Vector3(7.4, 0, -2.6), 2.6, 1.2, 0, mats)
+	var fa := Vector3(8.6, gy(8.6, -1.2) + 0.10, -1.2)
+	var fallen := _add(_tube([Vector3(0, 0, -1.3), Vector3(0.05, 0.02, -0.4), Vector3(-0.04, 0.0, 0.5), Vector3(0.10, 0.06, 1.2), Vector3(0.34, 0.10, 1.5)], [0.11, 0.095, 0.08, 0.065, 0.05]), mats["shell_d"], fa)
+	fallen.basis = Basis(Vector3.UP, 0.7)
+	var bud := _add(_revolve([[0.0, -0.05], [0.10, -0.07], [0.15, -0.16], [0.16, -0.26], [0.13, -0.38], [0.06, -0.47], [0.0, -0.50]], 24), mats["asleep"], fa + Basis(Vector3.UP, 0.7) * Vector3(0.36, 0.14, 1.52))
+	bud.basis = Basis(Vector3.UP, 0.7) * Basis(Vector3.RIGHT, -1.35)
 
 
 # ---------------------------------------------------------------- arbres

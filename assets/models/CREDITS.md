@@ -46,5 +46,7 @@ Même corps MPFB que ci-dessus, décrit par la fiche `mpfb/futur_vegetal.json` (
 
 - Les couleurs de la texture d'origine de l'uniforme ne sont pas reprises. `mpfb/futur_vegetal_uniforme.png` en est dérivée par `tools/perso/detail_maps.py` : relief du tissu en niveaux de gris (rouge), zones de panneaux (vert), de lignes (bleu) et de lumières (vert et bleu), recolorées par `lab/perso_detail.gdshader` avec la palette de la fiche.
 - Le manteau de pétales, la collerette et le bourgeon lumineux sont faits maison (`lab/perso_modele.gd`, `lab/cape.gdshader`).
+- La cosse du dos, ses sangles et sa pousse sont faites maison (`lab/perso_modele.gd`, `lab/cosse.gdshader`).
+- Le pantalon est rendu plus ample et l'usure de l'uniforme (terre, pièces cousues, lumières éteintes) est peinte par nos outils (`tools/perso/build_mpfb.py`, `tools/perso/usure.py`) : `mpfb/futur_vegetal_cosse_uniforme_usure.png` est donc une image maison.
 - Non vérifié : si cet uniforme s'inspire d'une œuvre précise. Il est recoloré et complété ; à remplacer si une ressemblance est signalée.
 - Statut : essai dans le laboratoire de style (`--lab 3 --lab-perso 1 --lab-fiche futur_vegetal`). Le jeu ne l'utilise pas.

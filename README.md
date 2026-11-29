@@ -2,7 +2,7 @@
 
 Jeu vidéo original de soin et de restauration d'un monde, zone par zone, jouable seul ou à plusieurs en réseau. Développé avec Claude, sous Godot 4.
 
-> **Envie de garder la surprise ?** Contente-toi de ce fichier. Les scripts du dossier `scripts/` (surtout `game.gd`) contiennent la logique de l'énigme.
+> **Envie de garder la surprise ?** Contente-toi de ce fichier. Les scripts du dossier `scripts/` (surtout `game.gd`) contiennent la logique de l'énigme, et `docs/histoire.md` raconte toute l'intrigue.
 
 ## État actuel : prototype v0.4
 
