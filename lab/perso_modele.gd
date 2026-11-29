@@ -5,6 +5,8 @@ extends "res://lab/perso_cape.gd"
 const MODEL := "res://assets/models/mpfb/perso_mpfb.glb"
 const MODEL_PACKS := "res://assets/models/mpfb/perso_mpfb_packs.glb"
 const SIZE := 1.06
+const DETAIL_SHADER := preload("res://lab/perso_detail.gdshader")
+const DETAIL_DIR := "res://assets/models/mpfb/detail_%s.png"
 const GAP := 2.3
 
 var _sk: Skeleton3D
@@ -33,11 +35,40 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 	}
 	if model_path == MODEL_PACKS:
 		colors["chemise"] = Color(0.37, 0.43, 0.53)
-		colors["oeil"] = Color(0.84, 0.82, 0.80)
+		colors["oeil"] = Color(0.88, 0.87, 0.85)
+		colors["iris"] = Color(0.46, 0.33, 0.17)
+		colors["iris_bord"] = Color(0.24, 0.16, 0.10)
+		colors["pupille"] = Color(0.05, 0.04, 0.05)
+		colors["reflet"] = Color(1.0, 1.0, 1.0)
+		colors["cils"] = hair.darkened(0.35)
+		colors["ongles"] = skin.lightened(0.18)
+		colors["levres"] = skin.lerp(Color(0.80, 0.42, 0.40), 0.16)
+	var fine := model_path == MODEL_PACKS
+	var belt := PackedVector3Array()
 	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		# les habits des packs gardent le relief de leur texture d'origine (galons, coutures, lanières)
+		var names: Array = []
 		for i in mi.mesh.get_surface_count():
-			var mname: String = mi.mesh.surface_get_material(i).resource_name
-			mi.set_surface_override_material(i, _mat(colors.get(mname, Color.MAGENTA)))
+			names.append(mi.mesh.surface_get_material(i).resource_name)
+		var sheet := ""
+		for key in ["tunique", "pantalon", "bottes"]:
+			if model_path == MODEL_PACKS and names.has(key):
+				sheet = key
+		for i in mi.mesh.get_surface_count():
+			var m := _mat(colors.get(names[i], Color.MAGENTA))
+			if fine and names[i] == "cheveux":
+				# cheveux en dégradé : racines plus sombres, mèches du dessus éclaircies par la lumière
+				m = _mat(hair.darkened(0.22), hair.lightened(0.16), 1.50, 1.70)
+			if sheet != "":
+				m.shader = DETAIL_SHADER
+				m.set_shader_parameter("detail_tex", load(DETAIL_DIR % sheet))
+				m.set_shader_parameter("detail_amount", 1.0)
+				if names[i] == "tunique":
+					m.set_shader_parameter("color_zone", Color(0.47, 0.34, 0.25))
+					m.set_shader_parameter("zone_amount", 1.0)
+			mi.set_surface_override_material(i, m)
+		if fine and names.has("ceinture"):
+			belt = mi.mesh.surface_get_arrays(names.find("ceinture"))[Mesh.ARRAY_VERTEX]
 		mi.extra_cull_margin = 0.5
 	# ordre des os : parents avant enfants
 	var pending: Array = range(_sk.get_bone_count())
@@ -67,7 +98,7 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 				var bend: float = [0.30, 0.50, 0.35][k] * (1.0 + 0.12 * fi)
 				var gb := gr.basis.orthonormalized()
 				_curl[bi] = gb.inverse() * Basis(axis, bend) * gb
-	_sk.set_bone_pose_scale(_sk.find_bone("head"), Vector3.ONE * 1.13)
+	_sk.set_bone_pose_scale(_sk.find_bone("head"), Vector3.ONE * (1.08 if model_path == MODEL_PACKS else 1.13))
 	# la cape et ses accessoires suivent le haut du dos
 	var att := BoneAttachment3D.new()
 	att.bone_name = "spine_03"
@@ -83,9 +114,20 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 		[0.276, 0.119, 0.144, 1.408], [0.306, 0.129, 0.164, 1.340], [0.316, 0.136, 0.186, 1.250],
 		[0.319, 0.149, 0.192, 1.100], [0.324, 0.172, 0.192, 0.920], [0.335, 0.198, 0.198, 0.740],
 		[0.350, 0.220, 0.208, 0.580], [0.358, 0.228, 0.212, 0.520]]
-	_garment(_drape(rows, 56, 0.07, GAP), _cape_mat(cloth.darkened(0.25), cloth, 0.50, 1.45), 1.0)
+	var outer := _cape_mat(cloth.darkened(0.25), cloth, 0.50, 1.45)
+	_garment(_drape(rows, 56, 0.07, GAP), outer, 1.0)
 	_garment(_drape(rows, 56, 0.07, GAP, true), _cape_mat(cloth.darkened(0.45)), 0.992)
-	_garment(_drape([[0.347, 0.217, 0.206, 0.60], [0.359, 0.229, 0.213, 0.515]], 56, 0.07, GAP), _cape_mat(cloth.lightened(0.45)), 1.012)
+	var band := _cape_mat(cloth.lightened(0.45))
+	_garment(_drape([[0.347, 0.217, 0.206, 0.60], [0.359, 0.229, 0.213, 0.515]], 56, 0.07, GAP), band, 1.012)
+	if fine:
+		# finitions de la cape : galon doré le long des bords, frise de losanges sur la bande claire
+		outer.set_shader_parameter("trim_color", gold.darkened(0.05))
+		outer.set_shader_parameter("edge_trim", 1.0)
+		outer.set_shader_parameter("emblem_color", cloth.lightened(0.30))
+		outer.set_shader_parameter("emblem", 0.85)
+		band.set_shader_parameter("trim_color", cloth.darkened(0.10))
+		band.set_shader_parameter("motif", 1.0)
+		_pouch(belt, leather, gold)
 	_garment(_drape([[0.342, 0.209, 0.202, 0.655], [0.345, 0.213, 0.204, 0.628]], 56, 0.07, GAP), _cape_mat(gold.darkened(0.05)), 1.014)
 	_garment(_drape([[0.070, 0.046, 0.095, 1.522], [0.105, 0.060, 0.106, 1.494], [0.150, 0.076, 0.114, 1.470]], 32, 0.0, 0.0), _mat(cloth.lightened(0.32)), 1.02)
 	_part(holder, _sphere(0.13, 18), cloth.darkened(0.12), Vector3(0, 1.425, -0.105), Vector3(1.12, 0.62, 0.74))
@@ -148,6 +190,32 @@ func _apply_bones() -> void:
 		g[i] = t
 		_sk.set_bone_pose_rotation(i, (pg.affine_inverse() * t).basis.orthonormalized().get_rotation_quaternion())
 
+## Petite sacoche de cuir pendue à la ceinture, sur la hanche gauche (elle suit le bassin).
+func _pouch(belt: PackedVector3Array, leather: Color, gold: Color) -> void:
+	# la ceinture à l'endroit de la sacoche : points de devant, autour de la hanche gauche
+	var px := 0.105
+	var top := -INF
+	var front := -INF
+	for v in belt:
+		if absf(v.x - px) < 0.03 and v.z > 0.08 and v.y < 1.1:
+			top = maxf(top, v.y)
+			front = maxf(front, v.z)
+	if top == -INF:
+		return
+	var att := BoneAttachment3D.new()
+	att.bone_name = "pelvis"
+	_sk.add_child(att)
+	var holder := Node3D.new()
+	holder.transform = _sk.get_bone_global_rest(_sk.find_bone("pelvis")).affine_inverse()
+	att.add_child(holder)
+	var bag := _node(holder, Vector3(px, top - 0.085, front + 0.022))
+	bag.basis = Basis(Vector3.UP, 0.42)
+	_part(bag, _sphere(0.05, 16), leather.lightened(0.10), Vector3.ZERO, Vector3(0.95, 1.05, 0.50))
+	_part(bag, _sphere(0.05, 16), leather.darkened(0.18), Vector3(0, 0.022, 0.006), Vector3(1.0, 0.62, 0.50))
+	_part(bag, _sphere(0.008, 10), gold, Vector3(0, -0.004, 0.030), Vector3(1.0, 1.0, 0.6))
+	for sx: float in [-0.024, 0.024]:
+		_part(bag, _sphere(0.012, 8), leather.darkened(0.18), Vector3(sx, 0.050, -0.004), Vector3(0.55, 1.7, 0.35))
+
 ## Cape en rangées elliptiques : [demi-largeur, profondeur dos, profondeur devant, hauteur].
 ## `gap` ouvre le devant de plus en plus vers le bas, `wave` fait onduler l'ourlet.
 func _drape(rows: Array, segments: int, wave: float, gap: float, flip: bool = false) -> ArrayMesh:
@@ -161,6 +229,7 @@ func _drape(rows: Array, segments: int, wave: float, gap: float, flip: bool = fa
 		var g: float = gap * pow(low, 0.6)
 		for i in cols:
 			var a := PI + g + (TAU - 2.0 * g) * i / segments
+			st.set_uv(Vector2(float(i) / segments, float(j) / maxf(1.0, rows.size() - 1.0)))
 			var c := -cos(a)
 			var depth: float = rows[j][2] if c > 0.0 else rows[j][1]
 			var k: float = 1.0 + wave * low * low * sin(a * 5.0 + 0.6)

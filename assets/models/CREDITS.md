@@ -23,7 +23,7 @@ Tous les modèles du dossier `assets/models/quaternius/` sont de **Quaternius** 
 
 ## Personnage modelé habillé avec les packs MakeHuman (`mpfb/perso_mpfb_packs.glb`)
 
-Même corps que ci-dessus, avec des habits et des cheveux tirés des packs d'éléments de la communauté MakeHuman (https://static.makehumancommunity.org/assets/assetpacks.html). Seuls des éléments indiqués **CC0** sur la page de leur pack sont utilisés ; leurs textures ne sont pas reprises (aplats de couleur maison).
+Même corps que ci-dessus, avec des habits et des cheveux tirés des packs d'éléments de la communauté MakeHuman (https://static.makehumancommunity.org/assets/assetpacks.html). Seuls des éléments indiqués **CC0** sur la page de leur pack sont utilisés ; les couleurs de leurs textures ne sont pas reprises (aplats maison). Depuis le 29/11/2026, le relief de ces textures (galons, coutures, mailles du gilet et son emblème d'oiseau, lanières des bottes) est repris en niveaux de gris dans `mpfb/detail_tunique.png`, `detail_pantalon.png` et `detail_bottes.png`, fabriqués par `tools/perso/detail_maps.py` à partir des textures d'origine des trois habits de RehmanPolanski (CC0, qui autorise ces œuvres dérivées). Les yeux, les cils, la sacoche et les broderies de la cape sont faits maison (`tools/perso/build_mpfb.py`, `lab/perso_modele.gd`, `lab/cape.gdshader`).
 
 | Élément | Auteur | Pack | Licence indiquée |
 |---|---|---|---|

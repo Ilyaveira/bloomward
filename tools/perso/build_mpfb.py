@@ -28,6 +28,16 @@ FACE = {"l-eye-scale-incr": 0.9, "r-eye-scale-incr": 0.9, "l-eye-bag-decr": 1.0,
         "chin-prominent-decr": 0.2,
         "l-eye-height1-incr": 0.2, "r-eye-height1-incr": 0.2, "l-eye-height2-incr": 0.32, "r-eye-height2-incr": 0.32,
         "l-eye-height3-incr": 0.2, "r-eye-height3-incr": 0.2}
+if PACKS:
+    # visage moins rond (ovale, pommettes, menton plus net) et paupières un peu moins ouvertes
+    for k_ in list(FACE):
+        if "eye-height" in k_:
+            FACE[k_] *= 0.85
+    FACE.update({"head-age-decr": 0.10, "head-oval": 0.65, "l-cheek-volume-incr": 0.0, "r-cheek-volume-incr": 0.0,
+                 "chin-prominent-decr": 0.0, "head-fat-decr": 0.35, "head-scale-horiz-decr": 0.30,
+                 "l-cheek-bones-incr": 0.30, "r-cheek-bones-incr": 0.30, "chin-width-decr": 0.45,
+                 "head-invertedtriangular": 0.28})
+    FACE = {k_: v_ for k_, v_ in FACE.items() if v_ > 0.0}
 for tname, tw in FACE.items():
     tp = TargetService.target_full_path(tname)
     print("TARGET", tname, tp)
@@ -81,7 +91,8 @@ for side in ["l", "r"]:
 print("EYE", eye_z, eye_front)
 
 IRIS = 0.115
-SOFT = 4
+BROW_Z, BROW_ARCH = (0.0245, 0.0055) if PACKS else (0.0255, 0.0065)
+SOFT = 2 if PACKS else 4
 b = bmesh.new()
 b.from_mesh(me)
 b.verts.ensure_lookup_table()
@@ -106,6 +117,10 @@ for f in b.faces:
         part = ("tunique" if c.z > 0.815 else "lisere") if c.z > 0.775 else None
     elif all(w(v, "helper-hair") > 0.5 for v in vs):
         part = None
+    elif PACKS and (all(w(v, "helper-l-eye") > 0.5 for v in vs) or all(w(v, "helper-r-eye") > 0.5 for v in vs)):
+        part = None    # les yeux sont refaits plus bas, avec iris, pupille et reflet
+    elif PACKS and (all(w(v, "helper-l-eyelashes-2") > 0.5 for v in vs) or all(w(v, "helper-r-eyelashes-2") > 0.5 for v in vs)):
+        part = "cils"
     elif all(w(v, "helper-l-eye") > 0.5 for v in vs) or all(w(v, "helper-r-eye") > 0.5 for v in vs):
         side = "l" if c.x > 0 else "r"
         ymin, ymax, cx, cz = eye_front[side]
@@ -116,6 +131,8 @@ for f in b.faces:
         hidden = PACKS and any(w(v, g) > 0.5 for v in vs for g in delete_groups)
         if (c.z > (1.30 if PACKS else 1.365) or hand > 0.3) and not hidden:
             part = "levres" if all(w(v, "lips") > 0.5 for v in vs) else "peau"
+            if PACKS and all(w(v, "fingernails") > 0.5 for v in vs):
+                part = "ongles"
     if part is None:
         keep_faces[f] = False
     else:
@@ -169,6 +186,58 @@ soft = [v for v in b.verts if v.co.z > eye_z - 0.085 and abs(v.co.x) < 0.12 and 
 for _ in range(SOFT):
     bmesh.ops.smooth_vert(b, verts=soft, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
 b.normal_update()
+if PACKS:
+    # yeux refaits : globe, iris en deux tons, pupille et petit reflet, tournés très légèrement vers le nez
+    cils_i = list(me.materials).index(mats["cils"])
+    lash = set()
+    for f in b.faces:
+        if f.material_index == cils_i:
+            lash.update(f.verts)
+    for side, (ymin, ymax, cx, cz) in eye_front.items():
+        base = max(v.co.y for v in lash if (v.co.x > 0) == (cx > 0))
+        for v in lash:
+            if (v.co.x > 0) == (cx > 0):      # cils raccourcis : un trait au bord de la paupière
+                v.co.y = base + (v.co.y - base) * 0.85 - 0.0006
+        R = (ymax - ymin) / 2.0
+        centre = Vector((cx, (ymin + ymax) / 2.0, cz))
+        fwd = Vector((-0.035 if cx > 0 else 0.035, -1.0, 0.0)).normalized()
+        ax1 = fwd.cross(Vector((0, 0, 1))).normalized()
+        ax2 = ax1.cross(fwd).normalized()
+        t_i = math.asin(0.56); t_p = math.asin(0.21)
+        rings = [(t_p * 0.5, "pupille"), (t_p, "pupille"), ((t_p + t_i) * 0.5, "iris"), (t_i * 0.86, "iris"), (t_i, "iris_bord"),
+                 (0.78, "oeil"), (1.05, "oeil"), (1.4, "oeil"), (1.9, "oeil"), (2.5, "oeil")]
+        SEG = 24
+        def ring(phi, rad):
+            return [b.verts.new(centre + rad * (math.sin(phi) * (math.cos(TAU_ * k / SEG) * ax1 + math.sin(TAU_ * k / SEG) * ax2) + math.cos(phi) * fwd)) for k in range(SEG)]
+        TAU_ = math.pi * 2.0
+        def face(vs_, name):
+            f = b.faces.new(vs_)
+            f.material_index = mat(name); f.smooth = True
+            f.normal_update()
+            if f.normal.dot(f.calc_center_median() - centre) < 0:
+                f.normal_flip()
+        pole = b.verts.new(centre + R * fwd)
+        prev = None
+        new_v = [pole]
+        for phi, name in rings:
+            cur = ring(phi, R); new_v += cur
+            for k in range(SEG):
+                if prev is None:
+                    face((pole, cur[k], cur[(k + 1) % SEG]), name)
+                else:
+                    face((prev[k], cur[k], cur[(k + 1) % SEG], prev[(k + 1) % SEG]), name)
+            prev = cur
+        # reflet : petite calotte claire, en haut et du même côté pour les deux yeux
+        hd = (fwd + 0.17 * Vector((1, 0, 0)) + 0.08 * Vector((0, 0, 1))).normalized()
+        h1 = hd.cross(Vector((0, 0, 1))).normalized(); h2 = h1.cross(hd).normalized()
+        hc = b.verts.new(centre + (R + 0.0006) * hd); new_v.append(hc)
+        hr = [b.verts.new(centre + (R + 0.0006) * (math.cos(0.11) * hd + math.sin(0.11) * (math.cos(TAU_ * k / 10) * h1 + math.sin(TAU_ * k / 10) * h2))) for k in range(10)]
+        new_v += hr
+        for k in range(10):
+            face((hc, hr[k], hr[(k + 1) % 10]), "reflet")
+        for v in new_v:
+            v[dl][gi["head"]] = 1.0
+    b.normal_update()
 # sourcils : deux rubans lisses posés sur la peau
 bvh = BVHTree.FromBMesh(b)
 brow_i = mat("sourcils")
@@ -181,7 +250,7 @@ for s_ in (-1, 1):
     for k in range(N + 1):
         t = k / N
         x = s_ * (0.012 + 0.043 * t)
-        zc = eye_z + 0.0255 + 0.0065 * math.sin(math.pi * min(1.0, t * 1.15) * 0.75) - 0.006 * t * t
+        zc = eye_z + BROW_Z + BROW_ARCH * math.sin(math.pi * min(1.0, t * 1.15) * 0.75) - 0.006 * t * t
         h = 0.0038 * (1.0 - 0.72 * t) + 0.0006
         tops.append(b.verts.new(on_skin(x, zc + h)))
         bots.append(b.verts.new(on_skin(x, zc - h)))
