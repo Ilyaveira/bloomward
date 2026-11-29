@@ -71,6 +71,9 @@ func _ready() -> void:
 		var lk := args.find("--lab-perso")
 		if lk >= 0 and lk + 1 < args.size():
 			lab.perso = int(args[lk + 1])
+		var lf := args.find("--lab-fiche")
+		if lf >= 0 and lf + 1 < args.size():
+			lab.fiche = args[lf + 1]
 		var lt := args.find("--lab-time")
 		if lt >= 0 and lt + 1 < args.size():
 			lab.time = int(args[lt + 1])

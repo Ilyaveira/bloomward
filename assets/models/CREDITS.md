@@ -34,3 +34,17 @@ Même corps que ci-dessus, avec des habits et des cheveux tirés des packs d'él
 
 - Modifications faites par `tools/perso/build_mpfb.py` (avec `MH_PACKS`) : ajustement au corps par MPFB, jupe de la tunique légèrement évasée et rattachée aux cuisses, pantalon resserré sous la tunique.
 - Statut : essai dans le laboratoire de style (`--lab 3 --lab-perso 2`). Le jeu ne l'utilise pas.
+
+## Personnage du futur végétal et lumineux (`mpfb/futur_vegetal.glb`)
+
+Même corps MPFB que ci-dessus, décrit par la fiche `mpfb/futur_vegetal.json` (lue par `tools/perso/build_mpfb.py` et par `lab/perso_modele.gd`).
+
+| Élément | Auteur | Pack | Licence indiquée |
+|---|---|---|---|
+| `thegreatengineer_galactic_warrior_uniform` (uniforme à panneaux, col, ceinture, bottes) | thegreatengineer (nom du dossier ; le fichier `.mhclo` indique « author: unknown ») | suits02 (https://static.makehumancommunity.org/assets/assetpacks/suits02.html) | CC0 (page du pack et ligne « license: CC0 » du fichier `.mhclo`) |
+| `culturalibre_hair_05` (cheveux) | culturalibre | hair01 | CC0 |
+
+- Les couleurs de la texture d'origine de l'uniforme ne sont pas reprises. `mpfb/futur_vegetal_uniforme.png` en est dérivée par `tools/perso/detail_maps.py` : relief du tissu en niveaux de gris (rouge), zones de panneaux (vert), de lignes (bleu) et de lumières (vert et bleu), recolorées par `lab/perso_detail.gdshader` avec la palette de la fiche.
+- Le manteau de pétales, la collerette et le bourgeon lumineux sont faits maison (`lab/perso_modele.gd`, `lab/cape.gdshader`).
+- Non vérifié : si cet uniforme s'inspire d'une œuvre précise. Il est recoloré et complété ; à remplacer si une ressemblance est signalée.
+- Statut : essai dans le laboratoire de style (`--lab 3 --lab-perso 1 --lab-fiche futur_vegetal`). Le jeu ne l'utilise pas.

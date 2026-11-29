@@ -16,24 +16,39 @@ var _turn := {}      # os -> rotation ajoutée (repère du modèle)
 var _child := {}     # os -> os enfant qui donne sa direction
 var model_path := MODEL   # MODEL_PACKS : habits et cheveux des packs MakeHuman (CC0)
 var _curl := {}      # os des doigts -> légère flexion (repère de l'os)
+## Fiche du personnage (JSON lu par tools/perso/build_mpfb.py et par ce script) : "modele", "couleurs"
+## (matière -> [r, v, b]), "reliefs" (matière -> image), "tete" (échelle). Vide : premier personnage (médiéval).
+var fiche := {}
+
+static func _rgb(v: Variant) -> Color:
+	return Color(float(v[0]), float(v[1]), float(v[2]))
 
 func setup(solid_fn: Callable, cloth: Color) -> void:
 	_solid = solid_fn
 	_body = _node(self, Vector3.ZERO)
+	var sheet_of := {}
+	if not fiche.is_empty():
+		model_path = fiche["modele"]
+		sheet_of = fiche.get("reliefs", {})
+	elif model_path == MODEL_PACKS:
+		for key in ["tunique", "pantalon", "bottes"]:
+			sheet_of[key] = DETAIL_DIR % key
+	var given: Dictionary = fiche.get("couleurs", {})
 	var scene: Node3D = (load(model_path) as PackedScene).instantiate()
 	scene.scale = Vector3.ONE * SIZE
 	_body.add_child(scene)
 	_sk = scene.find_children("*", "Skeleton3D", true, false)[0]
-	var skin := Color(0.90, 0.72, 0.58)
+	var skin := _rgb(given["peau"]) if given.has("peau") else Color(0.90, 0.72, 0.58)
 	var linen := Color(0.88, 0.84, 0.74)
 	var leather := Color(0.40, 0.27, 0.19)
-	var hair := Color(0.26, 0.18, 0.14)
+	var hair := _rgb(given["cheveux"]) if given.has("cheveux") else Color(0.26, 0.18, 0.14)
 	var colors := {
 		"peau": skin, "levres": skin.lerp(Color(0.78, 0.42, 0.40), 0.10), "sourcils": hair.lightened(0.08),
 		"bottes": leather, "chemise": linen.darkened(0.06), "pantalon": Color(0.22, 0.25, 0.33),
 		"tunique": linen, "cheveux": hair, "ceinture": leather.darkened(0.12), "iris": Color(0.20, 0.14, 0.12), "oeil": Color(0.93, 0.92, 0.90), "lisere": cloth.darkened(0.08),
 	}
-	if model_path == MODEL_PACKS:
+	var fine := model_path == MODEL_PACKS or not fiche.is_empty()
+	if fine:
 		colors["chemise"] = Color(0.37, 0.43, 0.53)
 		colors["oeil"] = Color(0.88, 0.87, 0.85)
 		colors["iris"] = Color(0.46, 0.33, 0.17)
@@ -43,7 +58,8 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 		colors["cils"] = hair.darkened(0.35)
 		colors["ongles"] = skin.lightened(0.18)
 		colors["levres"] = skin.lerp(Color(0.80, 0.42, 0.40), 0.16)
-	var fine := model_path == MODEL_PACKS
+	for key in given:
+		colors[key] = _rgb(given[key])
 	var belt := PackedVector3Array()
 	for mi: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		# les habits des packs gardent le relief de leur texture d'origine (galons, coutures, lanières)
@@ -51,8 +67,8 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 		for i in mi.mesh.get_surface_count():
 			names.append(mi.mesh.surface_get_material(i).resource_name)
 		var sheet := ""
-		for key in ["tunique", "pantalon", "bottes"]:
-			if model_path == MODEL_PACKS and names.has(key):
+		for key in sheet_of:
+			if names.has(key):
 				sheet = key
 		for i in mi.mesh.get_surface_count():
 			var m := _mat(colors.get(names[i], Color.MAGENTA))
@@ -61,8 +77,16 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 				m = _mat(hair.darkened(0.22), hair.lightened(0.16), 1.50, 1.70)
 			if sheet != "":
 				m.shader = DETAIL_SHADER
-				m.set_shader_parameter("detail_tex", load(DETAIL_DIR % sheet))
+				var spec: Variant = sheet_of[sheet]
+				m.set_shader_parameter("detail_tex", load(spec if spec is String else spec["image"]))
 				m.set_shader_parameter("detail_amount", 1.0)
+				if spec is Dictionary:
+					# zones de la carte : panneau, ligne, lumière (voir tools/perso/detail_maps.py)
+					for zone: Array in [["panneau", "color_zone", "zone_amount"], ["ligne", "color_line", "line_amount"], ["lumiere", "color_light", "light_amount"]]:
+						if spec.has(zone[0]):
+							m.set_shader_parameter(zone[1], _rgb(spec[zone[0]]))
+							m.set_shader_parameter(zone[2], 1.0)
+					m.set_shader_parameter("light_energy", float(spec.get("eclat", 2.0)))
 				if names[i] == "tunique":
 					m.set_shader_parameter("color_zone", Color(0.47, 0.34, 0.25))
 					m.set_shader_parameter("zone_amount", 1.0)
@@ -100,7 +124,7 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 				var bend: float = [0.30, 0.50, 0.35][k] * (1.0 + 0.12 * fi)
 				var gb := gr.basis.orthonormalized()
 				_curl[bi] = gb.inverse() * Basis(axis, bend) * gb
-	_sk.set_bone_pose_scale(_sk.find_bone("head"), Vector3.ONE * (1.08 if model_path == MODEL_PACKS else 1.13))
+	_sk.set_bone_pose_scale(_sk.find_bone("head"), Vector3.ONE * float(fiche.get("tete", 1.08 if fine else 1.13)))
 	# la cape et ses accessoires suivent le haut du dos
 	var att := BoneAttachment3D.new()
 	att.bone_name = "spine_03"
@@ -116,7 +140,9 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 		[0.276, 0.119, 0.144, 1.408], [0.306, 0.129, 0.164, 1.340], [0.316, 0.136, 0.186, 1.250],
 		[0.319, 0.149, 0.192, 1.100], [0.324, 0.172, 0.192, 0.920], [0.335, 0.198, 0.198, 0.740],
 		[0.350, 0.220, 0.208, 0.580], [0.358, 0.228, 0.212, 0.520]]
-	if fine:
+	if not fiche.is_empty():
+		_fiche_pieces()
+	elif fine:
 		_soft_cape(rows, cloth, gold)
 		_pouch(belt, leather, gold)
 	else:
@@ -127,8 +153,71 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 		_garment(_drape([[0.070, 0.046, 0.095, 1.522], [0.105, 0.060, 0.106, 1.494], [0.150, 0.076, 0.114, 1.470]], 32, 0.0, 0.0), _mat(cloth.lightened(0.32)), 1.02)
 		_part(holder, _sphere(0.13, 18), cloth.darkened(0.12), Vector3(0, 1.425, -0.105), Vector3(1.12, 0.62, 0.74))
 		_part(holder, _sphere(0.095, 14), cloth.darkened(0.30), Vector3(0, 1.448, -0.110), Vector3(1.0, 0.42, 0.66))
-	_part(holder, _sphere(0.022, 12), gold, Vector3(0, 1.488, 0.108), Vector3(1.0, 1.0, 0.45))
+	if fiche.is_empty():
+		_part(holder, _sphere(0.022, 12), gold, Vector3(0, 1.488, 0.108), Vector3(1.0, 1.0, 0.45))
 	pose(0.0, 0.0)
+
+## Pièces faites par code pour un personnage décrit par une fiche.
+func _fiche_pieces() -> void:
+	if fiche.has("manteau_petales"):
+		_petal_mantle(fiche["manteau_petales"])
+
+## Manteau de pétales : une collerette découpée en pointes posée sur les épaules, et trois pétales qui se
+## recouvrent dans le dos, entre les bras (les bras restent libres). Leurs nervures luisent doucement.
+## Les rangées sont ajustées au corps mesuré en pose (tools/perso/mesure_corps.gd), avec 1 à 2 cm de jeu.
+func _petal_mantle(spec: Dictionary) -> void:
+	var col := _rgb(spec["couleur"])
+	var tip := _rgb(spec.get("couleur_pointe", spec["couleur"]))
+	var green := _rgb(spec.get("collerette", [0.40, 0.58, 0.42]))
+	var light := _rgb(spec.get("nervure", [1.0, 0.9, 0.7]))
+	var energy := float(spec.get("eclat", 1.2))
+	var long_tip := float(spec.get("pointe", 0.60))
+	var short_tip := float(spec.get("pointe_cotes", 0.86))
+	# dos entre les bras : [demi-largeur, profondeur dos, profondeur devant, hauteur]
+	var back := [[0.200, 0.108, 0.10, 1.430], [0.205, 0.116, 0.10, 1.380], [0.208, 0.118, 0.10, 1.300],
+		[0.210, 0.116, 0.10, 1.150], [0.212, 0.124, 0.10, 1.000], [0.216, 0.142, 0.10, 0.880],
+		[0.222, 0.160, 0.10, 0.760], [0.228, 0.176, 0.10, 0.640], [0.232, 0.184, 0.10, 0.560]]
+	var over := []
+	for r: Array in back:
+		over.append([r[0], r[1] + 0.012, r[2], r[3]])
+	# deux pétales de côté dessous, un grand pétale au milieu par-dessus ; chacun a son envers plus sombre
+	for layer: Array in [[back, 0.112, 0.082, short_tip, 1.0], [over, 0.0, 0.118, long_tip, 0.0]]:
+		for inside: bool in [false, true]:
+			var m := _cape_mat(tip.darkened(0.30) if inside else tip, col.darkened(0.30) if inside else col, float(layer[3]), 1.40)
+			m.set_shader_parameter("petal_shape", Vector4(float(layer[1]), float(layer[2]), 1.435, float(layer[3])))
+			m.set_shader_parameter("petal_pair", float(layer[4]))
+			m.set_shader_parameter("petal_bulge", 0.016)
+			m.set_shader_parameter("motion_scale", 0.70)
+			m.set_shader_parameter("vein_color", light)
+			m.set_shader_parameter("vein", 0.0 if inside else 1.0)
+			m.set_shader_parameter("vein_energy", energy)
+			m.set_shader_parameter("fold_shade", 0.18)
+			m.set_shader_parameter("live_folds", 0.006)
+			m.set_shader_parameter("grain", 0.06)
+			_garment(_drape_soft(layer[0], 120, 0.030, 0.0, inside, INF, -INF, 2.0), m, 0.994 if inside else 1.0)
+	# collerette : elle suit les épaules et s'arrête en pointes, l'épaule reste dégagée
+	var yoke := [[0.066, 0.058, 0.074, 1.518], [0.110, 0.082, 0.096, 1.494], [0.160, 0.096, 0.106, 1.476],
+		[0.200, 0.104, 0.114, 1.454], [0.232, 0.110, 0.122, 1.427], [0.250, 0.114, 0.130, 1.390]]
+	for inside: bool in [false, true]:
+		var m := _cape_mat(green.darkened(0.35) if inside else green.darkened(0.12), green.darkened(0.35) if inside else green.lightened(0.10), 1.40, 1.50)
+		m.set_shader_parameter("sepal", Vector3(1.405, 0.052, 6.0))
+		m.set_shader_parameter("vein_color", light)
+		m.set_shader_parameter("vein", 0.0 if inside else 0.8)
+		m.set_shader_parameter("vein_energy", energy * 0.6)
+		m.set_shader_parameter("grain", 0.06)
+		_garment(_drape_soft(yoke, 96, 0.010, 0.0, inside, INF, -INF, 1.4), m, 0.994 if inside else 1.0)
+	# bourgeon lumineux à la naissance des pétales, visible de dos
+	var bud := MeshInstance3D.new()
+	bud.mesh = _sphere(0.017, 14)
+	var bm := StandardMaterial3D.new()
+	bm.albedo_color = light
+	bm.emission_enabled = true
+	bm.emission = light
+	bm.emission_energy_multiplier = energy * 1.6
+	bud.material_override = bm
+	bud.position = Vector3(0, 1.415, -0.128)
+	bud.scale = Vector3(1.0, 1.25, 0.6)
+	_torso.add_child(bud)
 
 ## Allure : la marche et la course ne diffèrent pas que par la vitesse. En marche, un pied touche toujours le sol
 ## et le corps est au plus haut quand la jambe d'appui est droite ; en course, il y a un temps de suspension,

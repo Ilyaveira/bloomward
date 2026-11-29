@@ -8,17 +8,28 @@ Usage (Blender en module Python `bpy`, MPFB 2.0.18 cloné depuis github.com/make
 Avec MH_PACKS=/dossier/des/packs (packs CC0 « suits02 » et « hair01 » de MakeHuman, décompressés chacun dans
 <pack>/x/), les habits et les cheveux viennent de ces packs au lieu d'être fabriqués :
 tunique, pantalon et bottes de RehmanPolanski, cheveux de culturalibre (tous CC0).
+
+Avec FICHE=assets/models/mpfb/<nom>.json (et MH_PACKS), le personnage vient d'une fiche : "corps" (réglages
+de morphologie), "visage" (cibles MPFB), "pieces" (éléments des packs : clé, pack, nom, type, "gonfler"),
+"peau_au_dessus" (hauteur sous laquelle la peau cachée par les habits est retirée). La même fiche donne au
+labo les couleurs, les cartes de zones et les pièces faites par code (lab/perso_modele.gd).
 """
-import bpy, bmesh, sys, os
+import bpy, bmesh, sys, os, json, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import common
 out = sys.argv[sys.argv.index("--") + 1]
 PACKS = os.environ.get("MH_PACKS")
+# Fiche du personnage (JSON) : corps, visage, pièces des packs. Sans fiche, on fabrique le premier personnage (médiéval).
+FICHE = json.load(open(os.environ["FICHE"], encoding="utf-8")) if os.environ.get("FICHE") else None
+if FICHE and not PACKS:
+    raise SystemExit("Une fiche demande MH_PACKS (dossier des packs MakeHuman).")
 bpy.ops.wm.read_factory_settings(use_empty=True)
 common.boot()
 HumanService = common.dyn("mpfb.services.humanservice", "HumanService")
 macro = {"gender": 0.30, "age": 0.5, "muscle": 0.5, "weight": 0.42, "proportions": 0.8, "height": 0.5,
          "cupsize": 0.22, "firmness": 0.6, "race": {"asian": 0.33, "caucasian": 0.34, "african": 0.33}}
+if FICHE:
+    macro.update(FICHE.get("corps", {}))
 bm = HumanService.create_human(macro_detail_dict=macro)
 TargetService = common.dyn("mpfb.services.targetservice", "TargetService")
 FACE = {"l-eye-scale-incr": 0.9, "r-eye-scale-incr": 0.9, "l-eye-bag-decr": 1.0, "r-eye-bag-decr": 1.0,
@@ -37,6 +48,8 @@ if PACKS:
                  "chin-prominent-decr": 0.0, "head-fat-decr": 0.35, "head-scale-horiz-decr": 0.30,
                  "l-cheek-bones-incr": 0.30, "r-cheek-bones-incr": 0.30, "chin-width-decr": 0.45,
                  "head-invertedtriangular": 0.28})
+    if FICHE:
+        FACE.update(FICHE.get("visage", {}))
     FACE = {k_: v_ for k_, v_ in FACE.items() if v_ > 0.0}
 for tname, tw in FACE.items():
     tp = TargetService.target_full_path(tname)
@@ -53,12 +66,24 @@ if bm.data.shape_keys:
     bpy.ops.object.shape_key_remove(all=True, apply_mix=True)
 
 worn = {}
-if PACKS:
-    for key, rel, kind in [("tunique", "suits02/x/clothes/rehmanpolanski_viking_tunic/rehmanpolanski_viking_tunic.mhclo", "Clothes"),
+PIECES = []
+if FICHE:
+    # chaque pièce : {"cle": nom de matière, "pack": "suits02", "nom": dossier de l'élément, "type": "Clothes" ou "Hair"}
+    for pc in FICHE.get("pieces", []):
+        kind = pc.get("type", "Clothes")
+        folder = os.path.join(PACKS, pc["pack"], "x", "hair" if kind == "Hair" else "clothes", pc["nom"])
+        found = sorted(glob.glob(os.path.join(folder, "*.mhclo")))
+        if not found:
+            raise SystemExit("Pièce introuvable : " + folder)
+        PIECES.append((pc["cle"], found[0], kind, pc))
+elif PACKS:
+    PIECES = [(k_, os.path.join(PACKS, r_), t_, {}) for k_, r_, t_ in [("tunique", "suits02/x/clothes/rehmanpolanski_viking_tunic/rehmanpolanski_viking_tunic.mhclo", "Clothes"),
                            ("pantalon", "suits02/x/clothes/rehmanpolanski_viking_pants/rehmanpolanski_viking_pants.mhclo", "Clothes"),
                            ("bottes", "suits02/x/clothes/rehmanpolanski_viking_boots/rehmanpolanski_viking_boots.mhclo", "Clothes"),
-                           ("cheveux", "hair01/x/hair/culturalibre_hair_05/culturalibre_hair_05.mhclo", "Hair")]:
-        worn[key] = HumanService.add_mhclo_asset(os.path.join(PACKS, rel), bm, asset_type=kind, subdiv_levels=0, material_type="NONE")
+                           ("cheveux", "hair01/x/hair/culturalibre_hair_05/culturalibre_hair_05.mhclo", "Hair")]]
+if PACKS:
+    for key, path, kind, _pc in PIECES:
+        worn[key] = HumanService.add_mhclo_asset(path, bm, asset_type=kind, subdiv_levels=0, material_type="NONE")
         print("WORN", key, worn[key].name, len(worn[key].data.vertices), [m.type for m in worn[key].modifiers], worn[key].parent.name if worn[key].parent else None)
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active = bm
@@ -129,7 +154,8 @@ for f in b.faces:
     elif all(w(v, "body") > 0.5 for v in vs):
         hand = sum(bw(v, is_hand) for v in vs) / len(vs)
         hidden = PACKS and any(w(v, g) > 0.5 for v in vs for g in delete_groups)
-        if (c.z > (1.30 if PACKS else 1.365) or hand > 0.3) and not hidden:
+        skin_from = (FICHE.get("peau_au_dessus", 1.30) if FICHE else 1.30) if PACKS else 1.365
+        if (c.z > skin_from or hand > 0.3) and not hidden:
             part = "levres" if all(w(v, "lips") > 0.5 for v in vs) else "peau"
             if PACKS and all(w(v, "fingernails") > 0.5 for v in vs):
                 part = "ongles"
@@ -358,7 +384,16 @@ def tunic_zone(x, y, c):
     if x > 0.86:
         return "ceinture"
     return "tunique"
-if PACKS:
+if FICHE:
+    # pièces de la fiche : un aplat par pièce, du nom de sa clé ; "gonfler" l'écarte du corps (en mètres)
+    for key, _path, _kind, pc in PIECES:
+        if pc.get("gonfler"):
+            mb = bmesh.new(); mb.from_mesh(worn[key].data); mb.normal_update()
+            for v in mb.verts:
+                v.co += v.normal * pc["gonfler"]
+            mb.to_mesh(worn[key].data); mb.free()
+        flat_materials(worn[key], lambda x, y, c, k_=key: k_)
+elif PACKS:
     flat_materials(worn["tunique"], tunic_zone)
     # la jupe s'évase un peu vers l'ourlet (ceinture et lanière comprises) et le pantalon se resserre
     # dessous, pour que les cuisses ne traversent pas la tunique à la marche

@@ -1386,6 +1386,7 @@ func _build_light_effects() -> void:
 
 var walk := 0.0
 var perso := 0
+var fiche := ""   # nom d'une fiche de personnage (assets/models/mpfb/<nom>.json), avec --lab-perso 1 ou plus
 var phase := -1.0
 var _perso: Node3D
 
@@ -1394,6 +1395,8 @@ func _build_caped(pos: Vector3, yaw: float) -> void:
 	_perso.set_script(load("res://lab/perso_modele.gd") if perso >= 1 else load("res://lab/perso_cape.gd"))
 	if perso == 2:
 		_perso.model_path = _perso.MODEL_PACKS
+	if fiche != "":
+		_perso.fiche = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/mpfb/%s.json" % fiche))
 	_perso.position = pos
 	_perso.rotation.y = yaw
 	add_child(_perso)

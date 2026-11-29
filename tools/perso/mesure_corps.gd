@@ -1,13 +1,15 @@
 extends SceneTree
 # Enveloppe du corps habillé EN POSE (bras baissés), pour ajuster un habit ou une cape fabriqués par code.
 # Le modèle au repos a les bras écartés : mesurer au repos donne des épaules fausses.
-# Usage : godot --headless -s tools/perso/mesure_corps.gd [-- --perso 1|2]
+# Usage : godot --headless -s tools/perso/mesure_corps.gd [-- --perso 1|2] [--fiche nom]
 # Unités : celles du personnage dans la scène (maillage x SIZE). x = largeur, y = hauteur, z = avant (+) / dos (-).
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var which := int(args[args.find("--perso") + 1]) if args.has("--perso") else 2
 	var p: Node3D = load("res://lab/perso_modele.gd").new()
 	p.model_path = p.MODEL_PACKS if which == 2 else p.MODEL
+	if args.has("--fiche"):
+		p.fiche = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/mpfb/%s.json" % args[args.find("--fiche") + 1]))
 	root.add_child(p)
 	p.setup(func(_c, _t, _l, _h): return ShaderMaterial.new(), Color.RED)
 	var sk: Skeleton3D = p._sk

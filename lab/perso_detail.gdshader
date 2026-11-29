@@ -14,11 +14,22 @@ uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform vec3 color_zone : source_color = vec3(0.8);
 uniform float zone_amount = 0.0;
 uniform float detail_amount = 1.0;
+// zones d'une fiche de personnage : bleu = lignes (bandes, ceinture), vert et bleu ensemble = lumières intégrées
+uniform vec3 color_line : source_color = vec3(0.8);
+uniform float line_amount = 0.0;
+uniform vec3 color_light : source_color = vec3(0.6, 1.0, 0.9);
+uniform float light_amount = 0.0;
+uniform float light_energy = 2.0;
 void fragment() {
 	vec3 d = texture(detail_tex, UV).rgb;
-	vec3 base = mix(color, color_zone, d.g * zone_amount);
+	float lit = min(d.g, d.b) * light_amount;
+	float zone = (d.g - min(d.g, d.b) * step(0.001, line_amount + light_amount)) * zone_amount;
+	float line = (d.b - min(d.g, d.b)) * line_amount;
+	vec3 base = mix(mix(color, color_zone, zone), color_line, line);
 	// le relief éclaircit ou fonce la teinte, sans jamais la remplacer
-	ALBEDO = base * clamp(1.0 + (d.r - 0.5) * 2.0 * detail_amount, 0.35, 1.6);
+	ALBEDO = mix(base * clamp(1.0 + (d.r - 0.5) * 2.0 * detail_amount, 0.35, 1.6), color_light, lit);
+	// lumière douce qui respire lentement
+	EMISSION = color_light * lit * light_energy * (0.85 + 0.15 * sin(TIME * 1.3));
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}

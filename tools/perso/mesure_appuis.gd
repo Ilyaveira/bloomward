@@ -3,7 +3,7 @@ extends SceneTree
 # et point le plus bas atteint par un pied (négatif = pied enfoncé dans le sol, à corriger).
 # Repères obtenus le 29/11/2026 : marche 1,5 m/s = 0 % de suspension, pied d'appui à +/- 0,6 cm ;
 # course 4,5 m/s = appui environ 31 %, suspension environ 36 %, point le plus bas -0,3 cm.
-# Usage : godot --headless -s tools/perso/mesure_appuis.gd [-- --perso 1|2] [--vitesses 1.5,4.5]
+# Usage : godot --headless -s tools/perso/mesure_appuis.gd [-- --perso 1|2] [--fiche nom] [--vitesses 1.5,4.5]
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var which := int(args[args.find("--perso") + 1]) if args.has("--perso") else 2
@@ -14,6 +14,8 @@ func _init() -> void:
 			speeds.append(float(s))
 	var p: Node3D = load("res://lab/perso_modele.gd").new()
 	p.model_path = p.MODEL_PACKS if which == 2 else p.MODEL
+	if args.has("--fiche"):
+		p.fiche = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/mpfb/%s.json" % args[args.find("--fiche") + 1]))
 	root.add_child(p)
 	p.setup(func(_c, _t, _l, _h): return ShaderMaterial.new(), Color.RED)
 	var sk: Skeleton3D = p._sk
