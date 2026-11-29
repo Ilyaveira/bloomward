@@ -215,18 +215,27 @@ func _leaf_collar(green: Color, light: Color, energy: float, depth: float = 0.04
 		m.set_shader_parameter("grain", 0.06)
 		_garment(_drape_soft(yoke, 96, 0.010, 0.0, inside, INF, -INF, 1.4), m, 0.994 if inside else 1.0)
 
-## Cosse portée sur le dos : une graine allongée, à écailles, dont les sillons luisent ; deux bretelles ;
-## une jeune pousse sort du haut, près de l'épaule gauche, et se balance à la marche.
+## Cosse portée sur le dos comme un sac : une graine allongée, à écailles, dont les sillons luisent, nichée dans
+## une bractée verte du côté du dos ; deux sangles font le tour de l'épaule et repassent sous le bras ;
+## une jeune pousse sort du haut et se balance à la marche.
 func _seed_pod(spec: Dictionary) -> void:
 	var col := _rgb(spec["couleur"])
 	var top := _rgb(spec.get("couleur_haut", spec["couleur"]))
 	var light := _rgb(spec.get("lumiere", [0.6, 1.0, 0.85]))
 	var strap := _rgb(spec.get("bretelles", [0.70, 0.56, 0.34]))
 	var leaf := _rgb(spec.get("pousse", [0.50, 0.74, 0.40]))
+	var husk := _rgb(spec.get("enveloppe", spec.get("pousse", [0.50, 0.74, 0.40])))
 	var energy := float(spec.get("eclat", 2.0))
-	# la cosse : large en haut, en pointe en bas, un peu aplatie contre le dos
+	# la cosse : large en haut, en pointe en bas, un peu aplatie, inclinée pour suivre le creux du dos
 	var cy := 1.265
 	var half := 0.185
+	# point de la coque : t du haut (0) à la pointe (1), b autour ; `grow` écarte la surface (bractée)
+	var surf := func(t: float, b: float, grow: float) -> Vector3:
+		var r := pow(sin(PI * pow(t, 0.72)), 0.75)
+		# trois écailles : la coque se creuse un peu le long des sillons
+		var k := 1.0 - 0.05 * pow(absf(cos(2.0 * (b + 0.63 * sin(PI * t)))), 6.0) * sin(PI * t)
+		return Vector3(cos(b) * (0.112 * r * k + grow), cy + half - 2.0 * half * t + grow * maxf(1.0 - 4.0 * t, 0.0),
+			-0.160 + 0.042 * t - 0.010 * sin(PI * t) + sin(b) * (0.076 * r * k + grow))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
@@ -234,13 +243,9 @@ func _seed_pod(spec: Dictionary) -> void:
 	var seg := 36
 	for j in rings + 1:
 		var t := float(j) / rings
-		var r := pow(sin(PI * pow(t, 0.72)), 0.75)
 		for i in seg + 1:
-			var b := TAU * i / seg
-			# trois écailles : la coque se creuse un peu le long des sillons
-			var k := 1.0 - 0.05 * pow(absf(cos(2.0 * (b + 0.63 * sin(PI * t)))), 6.0) * sin(PI * t)
 			st.set_uv(Vector2(float(i) / seg, t))
-			st.add_vertex(Vector3(cos(b) * 0.112 * r * k, cy + half - 2.0 * half * t, -0.170 + 0.030 * t - 0.010 * sin(PI * t) + sin(b) * 0.076 * r * k))
+			st.add_vertex(surf.call(t, TAU * i / seg, 0.0))
 	for j in rings:
 		for i in seg:
 			var a0 := j * (seg + 1) + i
@@ -256,68 +261,142 @@ func _seed_pod(spec: Dictionary) -> void:
 	pod.material_override = pm
 	pod.extra_cull_margin = 0.5
 	_torso.add_child(pod)
-	# bretelles : elles passent sur l'épaule, de la poitrine à la cosse (points relevés sur le corps mesuré en pose)
-	var path := [Vector3(0.098, 1.270, 0.176), Vector3(0.104, 1.320, 0.154), Vector3(0.112, 1.360, 0.132),
-		Vector3(0.118, 1.400, 0.110), Vector3(0.124, 1.435, 0.087), Vector3(0.128, 1.460, 0.048),
-		Vector3(0.130, 1.474, 0.004), Vector3(0.128, 1.464, -0.048), Vector3(0.122, 1.437, -0.096),
-		Vector3(0.110, 1.390, -0.112), Vector3(0.094, 1.335, -0.118)]
+	# bractée : une enveloppe verte coiffe le haut de la cosse et descend du côté du dos, où elle la porte
+	var bt := SurfaceTool.new()
+	bt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	bt.set_smooth_group(0)
+	var brings := 12
+	var bseg := 60
+	for face in 2:
+		for j in brings + 1:
+			for i in bseg + 1:
+				var b := TAU * i / bseg
+				# longueur de l'enveloppe selon le côté : courte et dentelée vers l'extérieur, longue contre le dos
+				var reach := 0.075 + 0.045 * absf(cos(2.5 * b)) + 0.63 * smoothstep(-0.45, 0.75, sin(b))
+				bt.add_vertex(surf.call(reach * j / brings, b, 0.007 - 0.001 * face))
+	for face in 2:
+		for j in brings:
+			for i in bseg:
+				var a0 := face * (brings + 1) * (bseg + 1) + j * (bseg + 1) + i
+				var b0 := a0 + bseg + 1
+				if face == 0:
+					bt.add_index(a0); bt.add_index(a0 + 1); bt.add_index(b0)
+					bt.add_index(a0 + 1); bt.add_index(b0 + 1); bt.add_index(b0)
+				else:
+					bt.add_index(a0); bt.add_index(b0); bt.add_index(a0 + 1)
+					bt.add_index(a0 + 1); bt.add_index(b0); bt.add_index(b0 + 1)
+	bt.generate_normals()
+	var bract := MeshInstance3D.new()
+	bract.mesh = bt.commit()
+	bract.material_override = _mat(husk.darkened(0.15), husk.lightened(0.10), 1.10, 1.46)
+	_torso.add_child(bract)
+	# sangles : de la bractée, par-dessus l'épaule, le long de la poitrine, puis sous le bras jusqu'au bas de la
+	# cosse, comme celles d'un sac (points relevés sur le corps mesuré en pose, avec 1 cm de jeu)
+	var path := [Vector3(0.088, 1.330, -0.108), Vector3(0.110, 1.390, -0.106), Vector3(0.122, 1.437, -0.096),
+		Vector3(0.128, 1.464, -0.048), Vector3(0.130, 1.476, 0.004), Vector3(0.128, 1.460, 0.048),
+		Vector3(0.124, 1.435, 0.087), Vector3(0.118, 1.400, 0.110), Vector3(0.112, 1.360, 0.132),
+		Vector3(0.106, 1.320, 0.152), Vector3(0.106, 1.280, 0.167), Vector3(0.116, 1.245, 0.157),
+		Vector3(0.137, 1.212, 0.125), Vector3(0.159, 1.185, 0.061), Vector3(0.154, 1.165, 0.019),
+		Vector3(0.139, 1.152, -0.010), Vector3(0.102, 1.145, -0.046), Vector3(0.082, 1.150, -0.080),
+		Vector3(0.054, 1.160, -0.112)]
 	for s in [1.0, -1.0]:
 		var band := MeshInstance3D.new()
-		band.mesh = _ribbon(path, 0.030, s)
+		band.mesh = _ribbon(_smooth(path, 4), 0.024, s, false, true)
 		band.material_override = _mat(strap)
 		_torso.add_child(band)
+		# un bourgeon de lumière ferme chaque sangle sur la poitrine
+		_glow_bead(_torso, Vector3(0.106 * s, 1.322, 0.155), 0.008, light, energy)
 	# jeune pousse : une tige fine et deux feuilles, avec un point de lumière à leur naissance
-	_sprout = _node(_torso, Vector3(0.050, cy + half - 0.025, -0.172))
-	var stem := [Vector3(0, 0, 0), Vector3(0.012, 0.045, -0.006), Vector3(0.030, 0.090, -0.008), Vector3(0.044, 0.128, -0.004)]
+	_sprout = _node(_torso, surf.call(0.0, 0.0, 0.007))
+	var stem := [Vector3(0, 0, 0), Vector3(0.014, 0.045, -0.006), Vector3(0.040, 0.090, -0.010), Vector3(0.068, 0.128, -0.008)]
 	var sm := MeshInstance3D.new()
-	sm.mesh = _ribbon(stem, 0.007, 1.0, true)
+	sm.mesh = _ribbon(_smooth(stem, 3), 0.007, 1.0, true)
 	sm.material_override = _mat(leaf.darkened(0.15))
 	_sprout.add_child(sm)
 	for side in [1.0, -1.0]:
 		var lf := _part(_sprout, _sphere(0.5, 14), leaf, stem[3] + Vector3(0.034 * side, 0.020, 0.0), Vector3(0.080, 0.012, 0.040))
 		lf.rotation = Vector3(0.25, 0.3 * side, 0.55 * side)
+	_glow_bead(_sprout, stem[3] + Vector3(0, 0.004, 0), 0.008, light, energy)
+	if spec.has("col"):
+		_leaf_collar(_rgb(spec["col"]), light, energy * 0.5, 0.030)
+
+## Petite perle de lumière (bourgeon).
+func _glow_bead(parent: Node3D, at: Vector3, radius: float, light: Color, energy: float) -> void:
 	var bud := MeshInstance3D.new()
-	bud.mesh = _sphere(0.008, 10)
+	bud.mesh = _sphere(radius, 10)
 	var bm := StandardMaterial3D.new()
 	bm.albedo_color = light
 	bm.emission_enabled = true
 	bm.emission = light
 	bm.emission_energy_multiplier = energy
 	bud.material_override = bm
-	bud.position = stem[3] + Vector3(0, 0.004, 0)
-	_sprout.add_child(bud)
-	if spec.has("col"):
-		_leaf_collar(_rgb(spec["col"]), light, energy * 0.5, 0.030)
+	bud.position = at
+	parent.add_child(bud)
 
-## Ruban plat qui suit une suite de points (bretelle), ou petite tige ronde (`round`). `side` = -1 : en miroir.
-func _ribbon(points: Array, width: float, side: float = 1.0, round: bool = false) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(0)
+## Adoucit une suite de points (courbe de Catmull-Rom), `sub` points par intervalle.
+static func _smooth(points: Array, sub: int) -> Array:
+	var out := []
+	var n := points.size()
+	for j in n - 1:
+		var p0: Vector3 = points[maxi(j - 1, 0)]
+		var p1: Vector3 = points[j]
+		var p2: Vector3 = points[j + 1]
+		var p3: Vector3 = points[mini(j + 2, n - 1)]
+		for k in sub:
+			var t := float(k) / sub
+			out.append(0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t))
+	out.append(points[n - 1])
+	return out
+
+## Ruban plat qui suit une suite de points (sangle), ou petite tige ronde (`round`). `side` = -1 : en miroir.
+## `wrap` : le ruban reste à plat sur le buste tout autour (sa largeur suit la surface du corps) ; sinon sa
+## largeur reste de gauche à droite.
+func _ribbon(points: Array, width: float, side: float = 1.0, round: bool = false, wrap: bool = false) -> ArrayMesh:
 	var n := points.size()
 	var around := 6 if round else 2
-	for j in n:
-		var p: Vector3 = points[j]
-		var dir: Vector3 = ((points[mini(j + 1, n - 1)] as Vector3) - (points[maxi(j - 1, 0)] as Vector3)).normalized()
-		var ax := Vector3.RIGHT
-		var up := dir.cross(ax).normalized()
-		for i in around + 1:
-			var o := ax * width * (float(i) / around - 0.5)
-			if round:
-				var b := TAU * i / around
-				o = (ax * cos(b) + up * sin(b)) * width * 0.5
-			var v := p + o
-			st.add_vertex(Vector3(v.x * side, v.y, v.z))
-	for j in n - 1:
-		for i in around:
-			var a0 := j * (around + 1) + i
-			var b0 := a0 + around + 1
-			# les deux faces, pour que le ruban se voie de partout
-			st.add_index(a0); st.add_index(a0 + 1); st.add_index(b0)
-			st.add_index(a0 + 1); st.add_index(b0 + 1); st.add_index(b0)
-			st.add_index(a0); st.add_index(b0); st.add_index(a0 + 1)
-			st.add_index(a0 + 1); st.add_index(b0); st.add_index(b0 + 1)
-	st.generate_normals()
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	# un ruban plat a deux faces, chacune avec ses points et sa normale ; la face du dessous est à peine en retrait
+	for face in (1 if round else 2):
+		for j in n:
+			var p: Vector3 = points[j]
+			var dir: Vector3 = ((points[mini(j + 1, n - 1)] as Vector3) - (points[maxi(j - 1, 0)] as Vector3)).normalized()
+			var ax := Vector3.RIGHT
+			var out := Vector3.ZERO
+			if wrap:
+				# normale approchée du buste : une ellipse vue de dessus, qui se redresse au-dessus des épaules
+				out = Vector3(p.x / 0.0256, maxf(p.y - 1.40, 0.0) / 0.0049, (p.z - 0.04) / 0.0132).normalized()
+				ax = out.cross(dir).normalized()
+			var up := ax.cross(dir).normalized()
+			if up.dot(out) < 0.0:
+				up = -up
+			for i in around + 1:
+				var o := ax * width * (float(i) / around - 0.5)
+				var nrm := up if face == 0 else -up
+				if round:
+					var b := TAU * i / around
+					nrm = ax * cos(b) + up * sin(b)
+					o = nrm * width * 0.5
+				var v := p + o - up * 0.0015 * face
+				vs.append(Vector3(v.x * side, v.y, v.z))
+				ns.append(Vector3(nrm.x * side, nrm.y, nrm.z))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in vs.size():
+		st.set_normal(ns[i])
+		st.add_vertex(vs[i])
+	for face in (1 if round else 2):
+		for j in n - 1:
+			for i in around:
+				var a0 := face * n * (around + 1) + j * (around + 1) + i
+				var b0 := a0 + around + 1
+				for tri: Array in [[a0, a0 + 1, b0], [a0 + 1, b0 + 1, b0]]:
+					# sens des points : la face visible est celle de la normale (sens horaire vu de face)
+					var g := (vs[tri[1]] - vs[tri[0]]).cross(vs[tri[2]] - vs[tri[0]])
+					if g.dot(ns[tri[0]] + ns[tri[1]] + ns[tri[2]]) > 0.0:
+						tri = [tri[0], tri[2], tri[1]]
+					for id: int in tri:
+						st.add_index(id)
 	return st.commit()
 
 ## Manteau de pétales : une collerette découpée en pointes posée sur les épaules, et trois pétales qui se
