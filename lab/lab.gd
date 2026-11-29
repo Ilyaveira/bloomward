@@ -786,9 +786,9 @@ func _tube(points: Array, radii: Array, seg: int = 14, sub: int = 4) -> ArrayMes
 
 ## Lampe-fleur : une tige qui se recourbe en crosse et porte un bouton fermé. `state` : 2 allumée, 1 endormie,
 ## 0 cassée (il ne reste que le bas de la tige).
-func _lamp_flower(at: Vector3, h: float, yaw: float, state: int, mats: Dictionary) -> void:
+func _lamp_flower(at: Vector3, h: float, yaw: float, state: int, mats: Dictionary, lean: float = 0.0) -> void:
 	var g := Vector3(at.x, gy(at.x, at.z) - 0.10, at.z)
-	var b := Basis(Vector3.UP, yaw)
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), lean)
 	var path := [Vector3(0, 0, 0), Vector3(0.04, h * 0.32, 0.02), Vector3(-0.05, h * 0.66, -0.02), Vector3(0.0, h * 0.90, 0),
 		Vector3(0.20, h * 1.0, 0), Vector3(0.42, h * 0.97, 0), Vector3(0.52, h * 0.88, 0)]
 	var radii := [0.15, 0.115, 0.095, 0.08, 0.07, 0.06, 0.05]
@@ -798,7 +798,7 @@ func _lamp_flower(at: Vector3, h: float, yaw: float, state: int, mats: Dictionar
 	var stem := _add(_tube(path, radii), mats["shell"], g)
 	stem.basis = b
 	# collerette à la base, deux feuilles à mi-hauteur
-	_add(_revolve([[0.0, 0.34], [0.17, 0.34], [0.23, 0.26], [0.27, 0.10], [0.28, 0.0], [0.0, 0.0]], 28), mats["panel"], g)
+	_add(_revolve([[0.0, 0.34], [0.17, 0.34], [0.23, 0.26], [0.27, 0.10], [0.28, 0.0], [0.0, 0.0]], 28), mats["panel"], g).basis = b
 	for k in 2:
 		var lf := _add(_sphere(0.5, 16), mats["leaf"], g + b * Vector3(0.20 if k == 0 else -0.22, h * (0.36 if k == 0 else 0.48), 0.0))
 		lf.basis = b * Basis(Vector3(0, 0, 1), 0.7 if k == 0 else -0.8) * Basis.from_scale(Vector3(0.52, 0.035, 0.20))
@@ -808,15 +808,31 @@ func _lamp_flower(at: Vector3, h: float, yaw: float, state: int, mats: Dictionar
 	_add(_revolve([[0.0, 0.03], [0.07, 0.02], [0.155, -0.08], [0.17, -0.15], [0.15, -0.17], [0.0, -0.17]], 24), mats["panel"], tip)
 	_add(_revolve([[0.0, -0.05], [0.10, -0.07], [0.15, -0.16], [0.16, -0.26], [0.13, -0.38], [0.06, -0.47], [0.0, -0.50]], 24), mats["lit"] if state == 2 else mats["asleep"], tip)
 
+## Lierre : des touffes de feuilles le long d'une suite de points [position, rayon].
+func _ivy(clumps: Array, density: float = 46.0) -> void:
+	var mi := MeshInstance3D.new()
+	var mid := Vector3.ZERO
+	for c in clumps:
+		mid += (c[0] as Vector3) / clumps.size()
+	mi.mesh = _canopy_painted(clumps, mid - Vector3(0, 0.6, 0), density, 0.55)
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://lab/leaves.gdshader")
+	m.set_shader_parameter("leaf_tex", preload("res://lab/leaf_clump.png"))
+	m.set_shader_parameter("col_dark", Color(0.17, 0.38, 0.25))
+	m.set_shader_parameter("col_light", Color(0.48, 0.70, 0.38))
+	mi.material_override = m
+	add_child(mi)
+
 ## Vestiges du futur végétal : arche-serre aux nervures claires, lampes-fleurs, margelle lisse, coques à demi
 ## enfouies. Une technique douce, endormie, que la végétation reprend ; quelques lumières luisent encore.
 func _build_remains() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = SEED + 7
+	var keep := rng.state   # le lierre tire au sort : on rend le tirage tel quel au reste de la scène
 	var ivory := Color(0.90, 0.88, 0.81)
 	var mats := {
-		"shell": solid(ivory.darkened(0.04), ivory.lightened(0.25), -0.4, 0.5, 1.0),
-		"shell_d": solid(ivory.darkened(0.12), ivory, -0.4, 0.5, 0.7),
+		"shell": solid(ivory.darkened(0.06), ivory.lightened(0.22), -0.4, 0.5, 1.5),
+		"shell_d": solid(ivory.darkened(0.16), ivory.darkened(0.02), -0.4, 0.5, 1.6),
 		"panel": solid(Color(0.20, 0.38, 0.34), Color(0.27, 0.47, 0.41), -0.4, 0.5, 0.5),
 		"leaf": solid(Color(0.30, 0.50, 0.36), Color(0.42, 0.62, 0.42)),
 		"asleep": solid(Color(0.60, 0.68, 0.64), Color(0.72, 0.78, 0.74)),
@@ -854,9 +870,11 @@ func _build_remains() -> void:
 			inner.append(Vector3(q.x * sx * 0.74, q.y * 0.85, 0))
 		var m1 := _add(_tube(outer, [0.34, 0.24, 0.20, 0.175, 0.15, 0.13, 0.12], 18), mats["shell"], org)
 		m1.basis = ab
-		var m2 := _add(_tube(inner, [0.10, 0.075, 0.065, 0.06, 0.055, 0.05, 0.05], 10), mats["shell_d"], org)
+		# à gauche, la nervure fine s'est brisée à mi-hauteur
+		var whole: bool = sx > 0.0
+		var m2 := _add(_tube(inner if whole else inner.slice(0, 4), [0.10, 0.075, 0.065, 0.06, 0.055, 0.05, 0.05] if whole else [0.10, 0.075, 0.065, 0.02], 10), mats["shell_d"], org)
 		m2.basis = ab
-		for k in [1, 2, 3, 4, 5]:
+		for k in ([1, 2, 3, 4, 5] if whole else [1, 2]):
 			var m3 := _add(_tube([outer[k], ((outer[k] as Vector3) + (inner[k] as Vector3)) * 0.5 + Vector3(0, 0.10, 0), inner[k]], [0.04, 0.03, 0.035], 8), mats["shell_d"], org)
 			m3.basis = ab
 		# manchon vert profond au pied, et son anneau de lumière (un seul luit encore)
@@ -878,14 +896,36 @@ func _build_remains() -> void:
 		var cap := _add(_revolve([[0.0, cr * 0.80], [cr * 0.30, cr * 0.77], [cr * 0.50, cr * 0.66], [cr * 0.52, cr * 0.60], [0.0, cr * 0.60]], 24), mats["panel"], dome.position)
 		cap.basis = dome.basis.orthonormalized()
 	# lampes-fleurs à la place des colonnes : une allumée, une endormie, une cassée, une couchée dans l'herbe
-	_lamp_flower(Vector3(5.2, 0, -5.4), 3.5, 2.4, 2, mats)
-	_lamp_flower(Vector3(-9.0, 0, 0.6), 2.7, 0.4, 1, mats)
-	_lamp_flower(Vector3(7.4, 0, -2.6), 2.6, 1.2, 0, mats)
+	_lamp_flower(Vector3(5.2, 0, -5.4), 3.5, 2.4, 2, mats, 0.05)
+	_lamp_flower(Vector3(-9.0, 0, 0.6), 2.7, 0.4, 1, mats, -0.22)
+	_lamp_flower(Vector3(7.4, 0, -2.6), 2.6, 1.2, 0, mats, 0.12)
 	var fa := Vector3(8.6, gy(8.6, -1.2) + 0.10, -1.2)
 	var fallen := _add(_tube([Vector3(0, 0, -1.3), Vector3(0.05, 0.02, -0.4), Vector3(-0.04, 0.0, 0.5), Vector3(0.10, 0.06, 1.2), Vector3(0.34, 0.10, 1.5)], [0.11, 0.095, 0.08, 0.065, 0.05]), mats["shell_d"], fa)
 	fallen.basis = Basis(Vector3.UP, 0.7)
 	var bud := _add(_revolve([[0.0, -0.05], [0.10, -0.07], [0.15, -0.16], [0.16, -0.26], [0.13, -0.38], [0.06, -0.47], [0.0, -0.50]], 24), mats["asleep"], fa + Basis(Vector3.UP, 0.7) * Vector3(0.36, 0.14, 1.52))
 	bud.basis = Basis(Vector3.UP, 0.7) * Basis(Vector3.RIGHT, -1.35)
+	# la végétation reprend les vestiges : lierre qui grimpe sur l'arche et les tiges, touffes au pied des coques
+	var climb := []
+	for k in 9:
+		var t := k / 8.0
+		var q: Vector3 = (rib[0] as Vector3).lerp(rib[1], minf(t * 3.0, 1.0)).lerp(rib[2], clampf(t * 3.0 - 1.0, 0.0, 1.0)).lerp(rib[3], clampf(t * 3.0 - 2.0, 0.0, 1.0))
+		climb.append([org + ab * Vector3(-q.x - 0.08, q.y + 0.1, 0.10 * sin(k * 2.1)), lerpf(0.46, 0.22, t)])
+	climb.append([org + ab * Vector3(-1.05, 3.45, 0.05), 0.20])
+	climb.append([org + ab * Vector3(1.72, 0.35, 0.12), 0.34])
+	climb.append([org + ab * Vector3(1.66, 0.95, -0.05), 0.22])
+	_ivy(climb)
+	var lamp := Vector3(-9.0, gy(-9.0, 0.6), 0.6)
+	_ivy([[lamp + Vector3(0.05, 0.25, 0.05), 0.40], [lamp + Vector3(0.14, 0.85, 0.0), 0.28], [lamp + Vector3(0.30, 1.45, -0.02), 0.22], [lamp + Vector3(0.42, 1.95, 0.0), 0.16]])
+	_ivy([[fa + Vector3(-0.5, 0.10, -0.6), 0.34], [fa + Vector3(0.1, 0.12, 0.1), 0.30], [fa + Vector3(0.6, 0.10, 0.8), 0.24]])
+	var rim := []
+	for a_deg in [118.0, 131.0, 143.0, 232.0]:
+		var a := deg_to_rad(a_deg)
+		var rp := Vector3(sin(a) * 2.86, 0, cos(a) * 2.86)
+		rim.append([rp + Vector3(0, gy(rp.x, rp.z) + 0.16, 0), 0.30 if a_deg < 200.0 else 0.24])
+	_ivy(rim)
+	var stump := Vector3(7.4, gy(7.4, -2.6), -2.6)
+	_ivy([[stump + Vector3(0.0, 0.30, 0.1), 0.36], [stump + Vector3(-0.1, 0.95, 0.0), 0.24], [Vector3(-3.4, gy(-3.4, -6.6) + 0.25, -6.0), 0.40], [Vector3(6.3, gy(6.3, 4.2) + 0.15, 4.75), 0.30]])
+	rng.state = keep
 
 
 # ---------------------------------------------------------------- arbres
