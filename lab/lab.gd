@@ -1403,10 +1403,13 @@ func _build_caped(pos: Vector3, yaw: float) -> void:
 func _process(delta: float) -> void:
 	if _perso != null and walk > 0.0:
 		if phase >= 0.0:
-			_perso.pose(phase, walk / 3.4)
+			if _perso.has_method("pose_at"):
+				_perso.pose_at(phase, walk)
+			else:
+				_perso.pose(phase, walk / 3.4)
 			return
 		_perso.animate(delta, walk)
-		if view == 4:
+		if view == 4 or view == 8:
 			# travelling : le personnage traverse la prairie, la caméra l'accompagne
 			_perso.position.x -= walk * delta
 			_perso.position.y = gy(_perso.position.x, _perso.position.z)
@@ -1416,12 +1419,18 @@ var _cam: Camera3D
 
 func _place_travelling() -> void:
 	var p := _perso.position
+	if view == 8:
+		# de profil, pour juger la démarche
+		var side := p + Vector3(-0.4, 1.15, 5.6)
+		_cam.position = _cam.position.lerp(side, 0.25) if _cam.position != Vector3.ZERO else side
+		_cam.look_at(p + Vector3(-0.4, 0.92, 0.0))
+		return
 	_cam.position = _cam.position.lerp(p + Vector3(3.0, 1.55, 4.4), 0.12) if _cam.position != Vector3.ZERO else p + Vector3(3.0, 1.55, 4.4)
 	_cam.look_at(p + Vector3(-0.9, 1.0, -0.4))
 
 func _build_character() -> void:
 	if style == 3:
-		if view == 4:
+		if view == 4 or view == 8:
 			_build_caped(Vector3(8.0, gy(8.0, 7.5), 7.5), -PI / 2.0)
 		else:
 			_build_caped(Vector3(2.6, gy(2.6, 6.4), 6.4), PI + 0.35)
@@ -1477,8 +1486,8 @@ func _build_camera() -> void:
 	var cam := Camera3D.new()
 	add_child(cam)
 	_cam = cam
-	if view == 4 and _perso != null:
-		cam.fov = 46.0
+	if (view == 4 or view == 8) and _perso != null:
+		cam.fov = 46.0 if view == 4 else 36.0
 		_place_travelling()
 	elif view == 0:
 		cam.fov = 58.0
@@ -1489,6 +1498,11 @@ func _build_camera() -> void:
 		cam.fov = 38.0
 		cam.position = Vector3(1.5, gy(1.5, 3.6) + 1.25, 3.6)
 		cam.look_at(Vector3(2.6, gy(2.6, 6.4) + 1.05, 6.4))
+	elif view == 7:
+		# personnage de profil (pour régler la marche et la course)
+		cam.fov = 34.0
+		cam.position = Vector3(2.6 + 4.13, gy(2.6, 6.4) + 1.0, 6.4 - 1.51)
+		cam.look_at(Vector3(2.6, gy(2.6, 6.4) + 0.95, 6.4))
 	elif view == 6:
 		# portrait
 		cam.fov = 30.0

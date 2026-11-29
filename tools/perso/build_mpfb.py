@@ -384,7 +384,11 @@ if PACKS:
         if z < 0.95:
             t = min(1.0, (0.95 - z) / 0.15)
             k = 0.9 * t * t * (3 - 2 * t)
-            left = 0.5 + 0.5 * max(-1.0, min(1.0, v.co.x / 0.04))
+            # sur le côté (au-delà de la cuisse), la jupe suit moins la jambe : elle ne se soulève plus « en aile »
+            side = max(0.0, min(1.0, (abs(v.co.x) - 0.13) / 0.07))
+            k *= 1.0 - 0.45 * side * side * (3 - 2 * side)
+            # passage plus doux d'une cuisse à l'autre au milieu : plus de pli marqué entre les jambes
+            left = 0.5 + 0.5 * max(-1.0, min(1.0, v.co.x / 0.09))
             for g in tun.vertex_groups:
                 g.remove([v.index])
             vg["pelvis"].add([v.index], 1.0 - k, 'REPLACE')

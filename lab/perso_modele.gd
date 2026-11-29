@@ -83,6 +83,8 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 	for pair in [["thigh", "calf"], ["calf", "foot"], ["upperarm", "lowerarm"], ["lowerarm", "hand"]]:
 		for sd in ["_l", "_r"]:
 			_child[_sk.find_bone(pair[0] + sd)] = _sk.find_bone(pair[1] + sd)
+	for bn in ["foot_l", "ball_l", "foot_r", "ball_r"]:
+		_feet[_sk.find_bone(bn)] = _sk.get_bone_global_rest(_sk.find_bone(bn)).origin.y * SIZE
 	# doigts détendus : chaque phalange se replie un peu vers la paume (tournée vers le sol au repos)
 	var fingers := ["index", "middle", "ring", "pinky"]
 	for sd in ["_l", "_r"]:
@@ -128,8 +130,34 @@ func setup(solid_fn: Callable, cloth: Color) -> void:
 	_part(holder, _sphere(0.022, 12), gold, Vector3(0, 1.488, 0.108), Vector3(1.0, 1.0, 0.45))
 	pose(0.0, 0.0)
 
+## Allure : la marche et la course ne diffèrent pas que par la vitesse. En marche, un pied touche toujours le sol
+## et le corps est au plus haut quand la jambe d'appui est droite ; en course, il y a un temps de suspension,
+## le corps est au plus bas à l'appui et au plus haut en l'air, le buste se penche, les coudes se plient.
+var _run := 0.0   # 0 = marche, 1 = course
+
+func animate(delta: float, speed: float) -> void:
+	_clock += delta
+	_run = lerpf(_run, smoothstep(2.2, 3.0, speed), 1.0 - exp(-6.0 * delta))
+	var target := 0.0 if speed < 0.05 else lerpf(clampf(0.45 + 0.27 * speed, 0.0, 1.0), 1.0, _run)
+	_motion = lerpf(_motion, target, 1.0 - exp(-8.0 * delta))
+	_phase = fmod(_phase + delta * TAU * _cadence(speed), TAU)
+	pose(_phase, _motion)
+
+## Cycles par seconde (un cycle = deux pas) : environ 115 pas par minute en marche à 1,5 m/s,
+## environ 170 en course à 4,5 m/s.
+func _cadence(speed: float) -> float:
+	var walk_hz := 0.96 * sqrt(maxf(speed, 0.0) / 1.5)
+	var run_hz := 1.42 + 0.06 * (speed - 4.5)
+	return lerpf(walk_hz, run_hz, _run)
+
+## Pose figée à une vitesse donnée (pour les captures) : `phase` du pas en radians.
+func pose_at(phase: float, speed: float) -> void:
+	_run = smoothstep(2.2, 3.0, speed)
+	pose(phase, 0.0 if speed < 0.05 else lerpf(clampf(0.45 + 0.27 * speed, 0.0, 1.0), 1.0, _run))
+
 func pose(phase: float, amount: float) -> void:
 	var a := minf(amount, 1.4)
+	var r := _run * minf(a, 1.0)
 	_aim.clear()
 	_turn.clear()
 	for s in [1, -1]:
@@ -137,34 +165,88 @@ func pose(phase: float, amount: float) -> void:
 		var ph := phase + (0.0 if s == 1 else PI)
 		var fwd := sin(ph)
 		var air := pow(maxf(cos(ph), 0.0), 1.2)
-		var th := -a * (0.50 * fwd + 0.10 + 0.22 * air)
-		var sh := a * (0.12 + 1.10 * air) + a * 0.18 * maxf(-fwd, 0.0)
+		# marche : jambe presque tendue à l'appui, genou plié au passage
+		var th_w := -a * (0.50 * fwd + 0.10 + 0.22 * air)
+		var sh_w := a * (0.12 + 1.10 * air) + a * 0.18 * maxf(-fwd, 0.0)
+		# course : genou monté devant, talon qui remonte derrière après la poussée, genou fléchi à l'appui
+		var th_r := -(RUN_SWING * fwd + RUN_BIAS + 0.16 * air)
+		var sh_r := RUN_KNEE + RUN_SINK * pow(maxf(-cos(ph + 0.2), 0.0), 3.0) + RUN_KICK * maxf(cos(ph + 0.25), 0.0)
+		var th := lerpf(th_w, th_r, r)
+		var sh := lerpf(sh_w, sh_r, r)
 		var down := Vector3(0.035 * s, -1.0, 0.0).normalized()
 		_aim[_sk.find_bone("thigh" + sd)] = Basis(Vector3.RIGHT, th) * down
 		_aim[_sk.find_bone("calf" + sd)] = Basis(Vector3.RIGHT, th + sh) * down
+		# cheville : le pied reste à plat pendant l'appui, et suit en partie le tibia quand il est en l'air
+		var st := smoothstep(0.0, 0.5, -cos(ph))
+		var lean := 0.07 * a
+		# poussée : le talon se lève et la pointe du pied reste au sol ; à la pose, la pointe est un peu relevée
+		var d := wrapf(ph - PI, -PI, PI)
+		var push := smoothstep(0.15, 0.85, d) * (1.0 - smoothstep(0.9, 1.5, d)) * lerpf(0.22 * a, RUN_PUSH, r)
+		var land := smoothstep(-1.2, -0.8, d) * (1.0 - smoothstep(-0.7, -0.3, d)) * 0.18 * r
+		_turn[_sk.find_bone("foot" + sd)] = Basis(Vector3.RIGHT, -(th + sh) * lerpf(0.35, 0.90, st) - lean * st + push - land)
 		var sw := -fwd
-		var ar := -a * (0.46 * sw if sw > 0.0 else 0.20 * sw)
-		var fo := -(0.09 + a * (0.41 + 0.40 * maxf(sw, 0.0)))
-		var arm_down := Vector3(0.07 * s, -1.0, 0.02).normalized()
+		var ar_w := -a * (0.46 * sw if sw > 0.0 else 0.20 * sw)
+		var fo_w := -(0.09 + a * (0.41 + 0.40 * maxf(sw, 0.0)))
+		# course : coudes pliés à angle droit, les mains montent devant la poitrine
+		var ar_r := -(0.45 * sw if sw > 0.0 else 0.55 * sw)
+		var fo_r := -(1.20 + 0.15 * sw)
+		var ar := lerpf(ar_w, ar_r, r)
+		var fo := lerpf(fo_w, fo_r, r)
+		var arm_down := Vector3((0.07 + 0.04 * r) * s, -1.0, 0.02).normalized()
 		_aim[_sk.find_bone("upperarm" + sd)] = Basis(Vector3.RIGHT, ar) * arm_down
-		_aim[_sk.find_bone("lowerarm" + sd)] = Basis(Vector3.RIGHT, ar + fo) * Vector3(-0.02 * s, -1.0, 0.0).normalized()
-	_turn[_sk.find_bone("pelvis")] = Basis(Vector3.UP, 0.11 * a * sin(phase))
-	_turn[_sk.find_bone("spine_01")] = Basis(Vector3.UP, -0.20 * a * sin(phase)) * Basis(Vector3.BACK, -0.018 * a * cos(phase))
-	_turn[_sk.find_bone("head")] = Basis(Vector3.UP, 0.14 * a * sin(phase)) * Basis(Vector3.RIGHT, -0.05 * a + 0.02 * a * cos(2.0 * phase))
+		_aim[_sk.find_bone("lowerarm" + sd)] = Basis(Vector3.RIGHT, ar + fo) * Vector3((-0.02 - 0.10 * r) * s, -1.0, 0.0).normalized()
+	var tw := lerpf(a, 1.4, r)
+	_turn[_sk.find_bone("pelvis")] = Basis(Vector3.UP, 0.11 * tw * sin(phase))
+	# en course le buste se penche à partir des hanches (les jambes restent sous le corps), la tête se redresse
+	var bend := RUN_LEAN * r
+	_turn[_sk.find_bone("spine_01")] = Basis(Vector3.UP, -0.20 * tw * sin(phase)) * Basis(Vector3.BACK, -0.018 * a * cos(phase)) * Basis(Vector3.RIGHT, bend)
+	_turn[_sk.find_bone("head")] = Basis(Vector3.UP, (0.14 * a - 0.05 * tw) * sin(phase)) * Basis(Vector3.RIGHT, -0.05 * a - 0.55 * bend + 0.02 * a * cos(2.0 * phase))
 	var up := pow(absf(cos(phase)), 0.8)
 	var breath := sin(_clock * 1.7) * 0.004 * (1.0 - minf(a, 1.0))
-	_body.position.y = -0.075 * a * (1.0 - up) - 0.012 * a + breath
 	_body.position.x = 0.024 * a * cos(phase)
 	_body.position.z = 0.020 * a * sin(2.0 * phase + 0.6)
 	_body.rotation.x = 0.07 * a
 	_body.rotation.z = 0.022 * a * cos(phase)
-	_apply_bones()
+	var g := _apply_bones()
+	# hauteur du corps : le pied le plus bas touche le sol (ni enfoncé, ni flottant) ; en course s'y ajoute
+	# le temps de suspension, où les deux pieds quittent le sol
+	var low := INF
+	var stance := 0.0
+	var y_stance := 0.0
+	for k in 2:
+		var leg := INF
+		for id: int in _feet.keys().slice(k * 2, k * 2 + 2):
+			leg = minf(leg, (_body.basis * ((g[id] as Transform3D).origin * SIZE)).y - float(_feet[id]))
+		low = minf(low, leg)
+		# poids d'appui de cette jambe : plein quand elle est sous le corps, nul quand elle a quitté le sol
+		var d := absf(wrapf(phase + (0.0 if k == 0 else PI) - PI, -PI, PI))
+		var w := 1.0 - smoothstep(RUN_STANCE, RUN_STANCE + 0.40, d)
+		stance += w
+		y_stance += w * -leg
+	var y_w := lerpf(-0.075 * a * (1.0 - up) - 0.012 * a, -low, WALK_CONTACT)
+	# course : à l'appui le corps est porté par la jambe au sol ; entre deux appuis il monte jusqu'au sommet du saut
+	var y_r := lerpf(RUN_HOP, y_stance / maxf(stance, 0.001), minf(stance, 1.0))
+	y_r = maxf(y_r, -low)
+	_body.position.y = lerpf(y_w, y_r, r) + breath
 	for m in _cape_mats:
-		m.set_shader_parameter("motion", a)
+		m.set_shader_parameter("motion", lerpf(0.55 * a, 1.15, r))
 		m.set_shader_parameter("stride", phase)
 
+var _feet := {}   # os des pieds (cheville, pointe) -> hauteur au repos
+
+const WALK_CONTACT := 0.6
+const RUN_SWING := 0.45   # balancement de la cuisse
+const RUN_BIAS := 0.15    # cuisse portée vers l'avant
+const RUN_KNEE := 0.26    # genou fléchi à la pose et à la poussée
+const RUN_SINK := 0.40    # le genou amortit au milieu de l'appui
+const RUN_KICK := 1.15    # talon qui remonte derrière
+const RUN_PUSH := 0.50    # pointe du pied à la poussée
+const RUN_LEAN := 0.16    # buste penché (en plus de la marche)
+const RUN_HOP := 0.03     # hauteur du corps au sommet du saut (0 = debout)    # hauteur gagnée en suspension
+const RUN_STANCE := 0.85  # demi-durée de l'appui, en phase du pas (plus petit = plus de temps en l'air)
+
 ## Recalcule les os du haut vers le bas : chaque os vise sa direction, ou reçoit sa rotation.
-func _apply_bones() -> void:
+func _apply_bones() -> Dictionary:
 	var g := {}
 	for i in _order:
 		var p := _sk.get_bone_parent(i)
@@ -182,6 +264,7 @@ func _apply_bones() -> void:
 			t.basis = t.basis * (_curl[i] as Basis)
 		g[i] = t
 		_sk.set_bone_pose_rotation(i, (pg.affine_inverse() * t).basis.orthonormalized().get_rotation_quaternion())
+	return g
 
 ## Cape souple : rangées lissées, plis qui s'ouvrent vers l'ourlet, bord du bas irrégulier, capuchon qui retombe.
 func _soft_cape(_old_rows: Array, cloth: Color, gold: Color) -> void:
