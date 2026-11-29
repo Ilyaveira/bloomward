@@ -22,6 +22,8 @@ uniform float emblem = 0.0;
 // matière : creux des plis un peu plus sombres (couleur de sommet), grain léger du tissu
 uniform float fold_shade = 0.0;
 uniform float grain = 0.0;
+// plis vivants : ils respirent au vent et se déplacent un peu à chaque pas
+uniform float live_folds = 0.0;
 varying float ly;
 varying vec3 lp;
 void vertex() {
@@ -31,6 +33,11 @@ void vertex() {
 	w *= w;
 	float back = smoothstep(-0.05, 0.22, -VERTEX.z);
 	float side = VERTEX.x;
+	if (live_folds > 0.0) {
+		vec2 rad = normalize(VERTEX.xz + vec2(0.0001));
+		float mv = sin(UV.x * 41.0 + stride * 2.0 + 0.7) * motion + 0.35 * sin(UV.x * 23.0 + TIME * 1.1);
+		VERTEX.xz += rad * w * live_folds * mv;
+	}
 	VERTEX.z -= w * (motion * 0.20 * (0.35 + 0.65 * back) + sin(TIME * 2.3 + side * 7.0) * 0.012 * (1.0 + motion * 2.5));
 	// la cape se soulève un peu derrière et retombe à chaque pas
 	VERTEX.y += w * motion * (0.06 * back + 0.028 * sin(2.0 * stride - 0.8));
