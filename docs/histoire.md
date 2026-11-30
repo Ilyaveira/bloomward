@@ -1,4 +1,4 @@
-# Bloomward — histoire (version 0.2, futur végétal et lumineux)
+# Bloomward — histoire (version 0.3, futur végétal et lumineux)
 
 > **Ne pas lire si tu veux garder la surprise.** Ce fichier raconte toute l'intrigue, rebondissements compris.
 > Il sert à garder l'histoire cohérente d'une séance de travail à l'autre.
@@ -6,7 +6,7 @@
 ## Le monde
 
 Une vallée, **le Val**, où un peuple de jardiniers-ingénieurs, les **Semeurs**, a fait pousser sa technique au lieu
-de la construire : lampes-fleurs, arches-serres vivantes, canaux, automates-jardiniers. Tout est relié par **la
+de la construire : grandes crosses porteuses de lumière, clochettes de lumière, canaux, automates-jardiniers. Tout est relié par **la
 Trame**, un réseau de racines lumineuses qui porte l'eau, la lumière et la mémoire de la vallée. Celles et ceux qui
 en prenaient soin s'appelaient les **Veilleurs** (les « bloomwards », gardiens de la floraison) : uniforme ivoire à
 panneaux vert profond, dont les petites lumières étaient nourries par la Trame.
@@ -50,10 +50,13 @@ soixante ans.
 
 ## Ce que cela donne à l'image
 
-- Uniforme : hérité, donc usé, mais soigné. Teintes passées, pantalon de toile droit, moins blanc que le haut, élimé
-  aux genoux et à l'ourlet, lumières en partie éteintes au début. Pas de pièces cousues ni de taches (essai du
+- Uniforme : hérité, donc usé, mais soigné. Teintes passées, haut et pantalon de la même teinte greige (demande du
+  30/11/2026 : le haut était « encore trop blanc »), pantalon de toile droit, élimé aux genoux et à l'ourlet,
+  lumières en partie éteintes au début. Pas de pièces cousues ni de taches (essai du
   29/11/2026 refusé : trop grossier).
-- Décor : pas de ruines de pierre médiévales. Des restes de technique douce endormie, repris par la végétation :
-  arche-serre aux nervures claires, grande serre dont il ne reste que la coupole de nervures, lampes-fleurs fermées
-  dont quelques-unes luisent encore, bornes de lumière le long des sentiers, bassins, coques à demi enfouies.
-- Le prototype actuel (pierres autour d'une source) reste compatible : les pierres deviendront des bornes de la Trame.
+- Décor : pas de ruines de pierre médiévales, et rien qui ait l'air posé ou fabriqué (arche-serre, coupole de
+  nervures blanches et bornes de lumière alignées essayées puis refusées le 30/11/2026 : « pas trop naturel »).
+  La technique des Semeurs a poussé : grandes crosses de fougère qui portent un bouton de lumière (deux se
+  rejoignent en passage, d'autres forment une touffe), touffes de clochettes de lumière en désordre au bord des
+  sentiers, dont une partie luit encore ; bassin, vasque et coques à demi enfouies restent clairs et lisses.
+- Le prototype actuel (pierres autour d'une source) reste compatible : les pierres deviendront des pousses de la Trame (forme à trouver, vivante plutôt que fabriquée).
